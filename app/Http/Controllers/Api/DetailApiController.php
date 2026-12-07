@@ -52,7 +52,7 @@ class DetailApiController extends Controller
         $kosong = array_fill_keys([
             'jenis_id', 'jenis_nama', 'bahan_id', 'bahan_nama', 'supplier_id', 'supplier_nama',
             'rs_id', 'rs_nama', 'ruangan_id', 'ruangan_nama', 'status_register', 'status_cuci',
-            'status_transaksi', 'status_proses', 'tanggal_create', 'tanggal_update', 'pemakaian',
+            'status_transaksi', 'status_proses', 'status_kepemilikan', 'tanggal_create', 'tanggal_update', 'pemakaian',
             'user_nama',
         ], null);
 
@@ -84,6 +84,7 @@ class DetailApiController extends Controller
                 'status_cuci' => $row->detail_status_cuci,
                 'status_transaksi' => $row->outstanding_status_transaksi ?? TransactionType::BERSIH,
                 'status_proses' => $row->outstanding_status_proses ?? TransactionType::BERSIH,
+                'status_kepemilikan' => $row->detail_status_kepemilikan,
                 'tanggal_create' => $row->detail_created_at ? Carbon::parse($row->detail_created_at)->format('Y-m-d') : null,
                 'tanggal_update' => $row->detail_updated_at ? Carbon::parse($row->detail_updated_at)->format('Y-m-d') : null,
                 'pemakaian' => $row->detail_total_bersih ?? 0,
