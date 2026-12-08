@@ -124,7 +124,8 @@ class RegisterLinenController extends Controller
         }
 
         return Notes::data([
-            'rs' => $this->modelOptions(User::scopeRs(Rs::query(), 'rs.rs_id')->orderBy('rs_nama')->get(['rs_id', 'rs_nama']), 'rs_id', 'rs_nama'),
+            'rs' => User::scopeRs(Rs::query(), 'rs.rs_id')->orderBy('rs_nama')->get(['rs_id', 'rs_nama', 'rs_status', 'rs_id_group'])
+                ->map(fn ($row) => ['id' => $row->rs_id, 'name' => $row->rs_nama, 'rs_status' => $row->rs_status, 'rs_id_group' => $row->rs_id_group])->all(),
             'jenis' => $this->jenisOptions($rsId),
             'ruangan' => $this->ruanganOptions($rsId),
             'bahan' => $this->modelOptions(JenisBahan::query()->orderBy('bahan_nama')->get(['bahan_id', 'bahan_nama']), 'bahan_id', 'bahan_nama'),

@@ -85,7 +85,10 @@ Route::middleware(['auth', 'verified', 'access'])->group(function () {
         Route::auto('/report-pelunasan-pending', 'ReportPelunasanPendingController', ['name' => 'report-pelunasan-pending', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-summary-pelunasan', 'ReportSummaryPelunasanController', ['name' => 'report-summary-pelunasan', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-detail-packing', 'ReportDetailPackingController', ['name' => 'report-detail-packing', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
+        Route::auto('/report-rekap-workshop-lp', 'ReportRekapWorkshopLpController', ['name' => 'report-rekap-workshop-lp', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-summary-packing', 'ReportSummaryPackingController', ['name' => 'report-summary-packing', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
+        Route::auto('/report-workshop-lp-summary', 'ReportWorkshopLpSummaryController', ['name' => 'report-workshop-lp-summary', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
+        Route::auto('/report-workshop-lp-detail', 'ReportWorkshopLpDetailController', ['name' => 'report-workshop-lp-detail', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
     });
     Route::auto('/ruangan', 'RuanganController', ['name' => 'ruangan']);
     Route::auto('/kategori', 'KategoriController', ['name' => 'kategori']);
