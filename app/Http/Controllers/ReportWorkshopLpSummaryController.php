@@ -65,7 +65,7 @@ class ReportWorkshopLpSummaryController extends Controller
         return response()->streamDownload(function () use ($data, $rsNama, $logoAbs, $periode, $validated) {
             echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">';
             echo '<head><meta charset="UTF-8"></head><body>';
-            echo '<table><tr><td colspan="4"><b>SUMMARY WORKSHOP LP</b><br><b>RUMAH SAKIT : '.e($rsNama).'</b><br><b>Periode : '.e($periode).'</b><br><b>Status : '.e($validated['status_transaksi'] ?? 'Semua').' | Proses : '.e($validated['status_proses'] ?? 'Semua').'</b></td>';
+            echo '<table><tr><td colspan="3"><b>SUMMARY WORKSHOP</b></td>';
             echo '<td colspan="2" style="text-align:right;">';
             if ($logoAbs) {
                 echo '<img src="'.e($logoAbs).'" alt="Logo" height="60" width="90">';

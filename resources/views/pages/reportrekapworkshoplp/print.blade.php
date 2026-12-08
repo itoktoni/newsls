@@ -30,10 +30,7 @@
 <table class="header">
     <tr>
         <td style="vertical-align:middle;">
-            <h3><b>REKAP WORKSHOP LP</b></h3>
-            <h3>RUMAH SAKIT (SCAN) : {{ $rs->rs_nama ?? '' }}</h3>
-            <h3>Periode : {{ formatDate($start) ?? '-' }} - {{ formatDate($end) ?? '-' }}</h3>
-            <h3>Status : {{ $filter['status_transaksi'] ?? 'Semua' }} | Proses : {{ $filter['status_proses'] ?? 'Semua' }}</h3>
+            <h3><b>REKAP WORKSHOP</b></h3>
         </td>
         <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
