@@ -56,7 +56,9 @@
                 <th>TGL MASUK</th>
                 <th>TGL UPDATE</th>
                 <th>STATUS</th>
+                {{-- REMARK 2026-12-08: kolom PROSES disembunyikan, semua data sudah GUDANG.
                 <th>PROSES</th>
+                --}}
             </tr>
         </thead>
         <tbody>
@@ -70,10 +72,12 @@
                 <td>{{ formatDate($table->outstanding_created_at) ?? '-' }}</td>
                 <td>{{ formatDate($table->outstanding_updated_at) ?? '-' }}</td>
                 <td>{{ $table->outstanding_status_transaksi ?? '-' }}</td>
+                {{-- REMARK 2026-12-08: kolom PROSES disembunyikan, semua data sudah GUDANG.
                 <td>{{ $table->outstanding_status_proses ?? '-' }}</td>
+                --}}
             </tr>
             @empty
-            <tr><td colspan="9" style="text-align:center;">Tidak ada data.</td></tr>
+            <tr><td colspan="8" style="text-align:center;">Tidak ada data.</td></tr>
             @endforelse
         </tbody>
     </table>

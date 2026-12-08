@@ -72,7 +72,9 @@ class ReportWorkshopLpSummaryController extends Controller
             }
             echo '</td></tr></table><br>';
             echo '<table border="1"><thead><tr>'
-                .'<th>No.</th><th>RUMAH SAKIT</th><th>JENIS LINEN</th><th>STATUS TRANSAKSI</th><th>STATUS PROSES</th><th>TOTAL</th>'
+                .'<th>No.</th><th>RUMAH SAKIT</th><th>JENIS LINEN</th><th>STATUS TRANSAKSI</th><th>TOTAL</th>'
+                // REMARK 2026-12-08: kolom STATUS PROSES disembunyikan, semua data sudah GUDANG.
+                // .'<th>No.</th><th>RUMAH SAKIT</th><th>JENIS LINEN</th><th>STATUS TRANSAKSI</th><th>STATUS PROSES</th><th>TOTAL</th>'
                 .'</tr></thead><tbody>';
 
             $no = 0;
@@ -84,11 +86,12 @@ class ReportWorkshopLpSummaryController extends Controller
                     .'<td>'.e($table->rs_nama ?? '-').'</td>'
                     .'<td>'.e($table->jenis_nama ?? '-').'</td>'
                     .'<td>'.e($table->outstanding_status_transaksi ?? '-').'</td>'
-                    .'<td>'.e($table->outstanding_status_proses ?? '-').'</td>'
+                    // REMARK 2026-12-08: kolom STATUS PROSES disembunyikan, semua data sudah GUDANG.
+                    // .'<td>'.e($table->outstanding_status_proses ?? '-').'</td>'
                     .'<td>'.e($table->total).'</td></tr>';
             }
 
-            echo '</tbody><tfoot><tr><td colspan="5"><b>TOTAL</b></td><td><b>'.$grand.'</b></td></tr></tfoot></table></body></html>';
+            echo '</tbody><tfoot><tr><td colspan="4"><b>TOTAL</b></td><td><b>'.$grand.'</b></td></tr></tfoot></table></body></html>';
         }, $filename, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
@@ -108,27 +111,28 @@ class ReportWorkshopLpSummaryController extends Controller
 
     private function validateFilter(Request $request): array
     {
+        // REMARK SEMENTARA (2026-12-08): hanya filter RS yang aktif, sisanya nonaktif.
         return $request->validate([
             'rs_id' => 'nullable|integer|exists:rs,rs_id',
-            'status_transaksi' => 'nullable|string',
-            'status_proses' => 'nullable|string',
-            'start' => 'nullable|date',
-            'end' => 'nullable|date|after_or_equal:start',
+            // 'status_transaksi' => 'nullable|string',
+            // 'status_proses' => 'nullable|string',
+            // 'start' => 'nullable|date',
+            // 'end' => 'nullable|date|after_or_equal:start',
         ]);
     }
 
     private function summaryQuery(array $filter)
     {
         // RS dari outstanding_rs_scan (posisi linen saat ini di laundry).
+        // Catatan: tidak ada kolom outstanding_status_gudang di tabel outstanding,
+        // dipakai outstanding_status_proses = 'GUDANG' sebagai filter gudang.
         return DB::table('outstanding')
             ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'outstanding.outstanding_rfid')
             ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
             ->leftJoin('rs', 'rs.rs_id', '=', 'outstanding.outstanding_rs_scan')
+            ->where('outstanding.outstanding_status_proses', 'GUDANG')
             ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', $filter['rs_id']))
-            ->when(! empty($filter['status_transaksi']), fn ($q) => $q->where('outstanding.outstanding_status_transaksi', $filter['status_transaksi']))
-            ->when(! empty($filter['status_proses']), fn ($q) => $q->where('outstanding.outstanding_status_proses', $filter['status_proses']))
-            ->when(! empty($filter['start']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '>=', $filter['start']))
-            ->when(! empty($filter['end']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '<=', $filter['end']))
+            // REMARK SEMENTARA (2026-12-08): filter status/tanggal nonaktif.
             ->groupBy('outstanding.outstanding_rs_scan', 'rs.rs_nama', 'detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama', 'outstanding.outstanding_status_transaksi', 'outstanding.outstanding_status_proses')
             ->orderBy('rs.rs_nama')
             ->orderBy('jenis_linen.jenis_nama')

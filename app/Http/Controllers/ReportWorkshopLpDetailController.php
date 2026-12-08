@@ -74,7 +74,7 @@ class ReportWorkshopLpDetailController extends Controller
         return response()->streamDownload(function () use ($validated, $rsNama, $logoAbs, $periode) {
             echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">';
             echo '<head><meta charset="UTF-8"></head><body>';
-            echo '<table><tr><td colspan="8"><b>DETAIL WORKSHOP LP</b><br><b>RUMAH SAKIT : '.e($rsNama).'</b><br><b>Periode : '.e($periode).'</b></td>';
+            echo '<table><tr><td colspan="7"><b>DETAIL WORKSHOP LP</b><br><b>RUMAH SAKIT : '.e($rsNama).'</b><br><b>Periode : '.e($periode).'</b></td>';
             echo '<td colspan="2" style="text-align:right;">';
             if ($logoAbs) {
                 echo '<img src="'.e($logoAbs).'" alt="Logo" height="60" width="90">';
@@ -83,7 +83,9 @@ class ReportWorkshopLpDetailController extends Controller
             echo '<table border="1"><thead><tr>'
                 .'<th>No.</th><th>NO. RFID</th><th>LINEN</th><th>RUMAH SAKIT (SCAN)</th>'
                 .'<th>RUANGAN</th><th>TANGGAL MASUK</th><th>TANGGAL UPDATE</th>'
-                .'<th>LAMA PROSES</th><th>STATUS TRANSAKSI</th><th>STATUS PROSES</th>'
+                .'<th>LAMA PROSES</th><th>STATUS TRANSAKSI</th>'
+                // REMARK 2026-12-08: kolom PROSES disembunyikan, semua data sudah GUDANG.
+                // .'<th>STATUS PROSES</th>'
                 .'</tr></thead><tbody>';
 
             $no = 0;
@@ -102,8 +104,9 @@ class ReportWorkshopLpDetailController extends Controller
                             .'<td>'.e(formatDate($table->outstanding_created_at) ?? '-').'</td>'
                             .'<td>'.e(formatDate($table->outstanding_updated_at) ?? '-').'</td>'
                             .'<td>'.e($this->lamaProses($table->outstanding_updated_at)).'</td>'
-                            .'<td>'.e(TransactionType::getDescription($table->outstanding_status_transaksi ?? '') ?: ($table->outstanding_status_transaksi ?? '-')).'</td>'
-                            .'<td>'.e($table->outstanding_status_proses ?? '-').'</td></tr>';
+                            .'<td>'.e(TransactionType::getDescription($table->outstanding_status_transaksi ?? '') ?: ($table->outstanding_status_transaksi ?? '-')).'</td></tr>';
+                            // REMARK 2026-12-08: kolom PROSES disembunyikan, semua data sudah GUDANG.
+                            // .'<td>'.e($table->outstanding_status_proses ?? '-').'</td></tr>';
                     }
                     flush();
                 });
@@ -128,28 +131,29 @@ class ReportWorkshopLpDetailController extends Controller
 
     private function validateFilter(Request $request): array
     {
+        // REMARK SEMENTARA (2026-12-08): hanya filter RS yang aktif, sisanya nonaktif.
         return $request->validate([
             'rs_id' => 'nullable|integer|exists:rs,rs_id',
-            'status_transaksi' => 'nullable|string',
-            'status_proses' => 'nullable|string',
-            'start' => 'nullable|date',
-            'end' => 'nullable|date|after_or_equal:start',
+            // 'status_transaksi' => 'nullable|string',
+            // 'status_proses' => 'nullable|string',
+            // 'start' => 'nullable|date',
+            // 'end' => 'nullable|date|after_or_equal:start',
         ]);
     }
 
     private function baseQuery(array $filter)
     {
         // RS dari outstanding_rs_scan (posisi linen saat ini di laundry).
+        // Catatan: tidak ada kolom outstanding_status_gudang di tabel outstanding,
+        // dipakai outstanding_status_proses = 'GUDANG' sebagai filter gudang.
         return DB::table('outstanding')
             ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'outstanding.outstanding_rfid')
             ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
             ->leftJoin('ruangan', 'ruangan.ruangan_id', '=', 'outstanding.outstanding_id_ruangan')
             ->leftJoin('rs', 'rs.rs_id', '=', 'outstanding.outstanding_rs_scan')
+            ->where('outstanding.outstanding_status_proses', 'GUDANG')
             ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', $filter['rs_id']))
-            ->when(! empty($filter['status_transaksi']), fn ($q) => $q->where('outstanding.outstanding_status_transaksi', $filter['status_transaksi']))
-            ->when(! empty($filter['status_proses']), fn ($q) => $q->where('outstanding.outstanding_status_proses', $filter['status_proses']))
-            ->when(! empty($filter['start']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '>=', $filter['start']))
-            ->when(! empty($filter['end']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '<=', $filter['end']))
+            // REMARK SEMENTARA (2026-12-08): filter status/tanggal nonaktif.
             ->select([
                 'outstanding.outstanding_rfid',
                 'outstanding.outstanding_created_at',

@@ -34,7 +34,11 @@ class ReportRekapWorkshopLpController extends Controller
         set_time_limit(0);
 
         $validated = $this->validateFilter($request);
-        $rs = Rs::where('rs_id', $validated['rs_id'])->firstOrFail();
+        // REMARK SEMENTARA (2026-12-08): RS opsional, kosong = semua RS.
+        // $rs = Rs::where('rs_id', $validated['rs_id'])->firstOrFail();
+        $rs = ! empty($validated['rs_id'])
+            ? Rs::where('rs_id', $validated['rs_id'])->first()
+            : null;
 
         return $this->views($this->template(), array_merge($this->share(), [
             'rs' => $rs,
@@ -49,7 +53,11 @@ class ReportRekapWorkshopLpController extends Controller
         set_time_limit(0);
 
         $validated = $this->validateFilter($request);
-        $rs = Rs::where('rs_id', $validated['rs_id'])->firstOrFail();
+        // REMARK SEMENTARA (2026-12-08): RS opsional, kosong = semua RS.
+        // $rs = Rs::where('rs_id', $validated['rs_id'])->firstOrFail();
+        $rs = ! empty($validated['rs_id'])
+            ? Rs::where('rs_id', $validated['rs_id'])->first()
+            : null;
 
         $filename = 'rekap-workshop-lp-'.now()->format('Ymd-His').'.xls';
 
@@ -78,12 +86,13 @@ class ReportRekapWorkshopLpController extends Controller
 
     private function validateFilter(Request $request): array
     {
+        // REMARK SEMENTARA (2026-12-08): hanya filter RS yang aktif, sisanya nonaktif.
         return $request->validate([
-            'rs_id' => 'required|integer|exists:rs,rs_id',
-            'status_transaksi' => 'nullable|string',
-            'status_proses' => 'nullable|string',
-            'start' => 'nullable|date',
-            'end' => 'nullable|date|after_or_equal:start',
+            'rs_id' => 'nullable|integer|exists:rs,rs_id',
+            // 'status_transaksi' => 'nullable|string',
+            // 'status_proses' => 'nullable|string',
+            // 'start' => 'nullable|date',
+            // 'end' => 'nullable|date|after_or_equal:start',
         ]);
     }
 
@@ -93,11 +102,11 @@ class ReportRekapWorkshopLpController extends Controller
             ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'outstanding.outstanding_rfid')
             ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
             ->leftJoin('ruangan', 'ruangan.ruangan_id', '=', 'outstanding.outstanding_id_ruangan')
-            ->where('outstanding.outstanding_rs_scan', (int) $filter['rs_id'])
-            ->when(! empty($filter['status_transaksi']), fn ($q) => $q->where('outstanding.outstanding_status_transaksi', $filter['status_transaksi']))
-            ->when(! empty($filter['status_proses']), fn ($q) => $q->where('outstanding.outstanding_status_proses', $filter['status_proses']))
-            ->when(! empty($filter['start']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '>=', $filter['start']))
-            ->when(! empty($filter['end']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '<=', $filter['end']))
+            // Catatan: tidak ada kolom outstanding_status_gudang di tabel outstanding,
+            // dipakai outstanding_status_proses = 'GUDANG' sebagai filter gudang.
+            ->where('outstanding.outstanding_status_proses', 'GUDANG')
+            ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', (int) $filter['rs_id']))
+            // REMARK SEMENTARA (2026-12-08): filter status/tanggal nonaktif.
             ->groupBy('detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama', 'jenis_linen.jenis_berat', 'outstanding.outstanding_id_ruangan', 'ruangan.ruangan_nama')
             ->select([
                 'detail_linen.detail_id_jenis as jenis_id',

@@ -110,7 +110,7 @@ return [
                 ['route' => 'report-summary-pengiriman-linen-baru.getTable', 'icon' => 'summarize', 'label' => 'Summary Baru', 'match' => ['report-summary-pengiriman-linen-baru.*']],
                 ['route' => 'report-summary-pelunasan.getTable', 'icon' => 'summarize', 'label' => 'Summary Pelunasan', 'match' => ['report-summary-pelunasan.*']],
                 ['route' => 'report-summary-packing.getTable', 'icon' => 'summarize', 'label' => 'Summary Packing', 'match' => ['report-summary-packing.*']],
-                ['route' => 'report-workshop-lp-summary.getTable', 'icon' => 'summarize', 'label' => 'Summary Workshop LP', 'match' => ['report-workshop-lp-summary.*']],
+                ['route' => 'report-workshop-lp-summary.getTable', 'icon' => 'summarize', 'label' => 'Summary Workshop', 'match' => ['report-workshop-lp-summary.*']],
                 ['route' => 'report-invoice.getTable', 'icon' => 'receipt', 'label' => 'Invoice', 'match' => ['report-invoice.*']],
             ],
         ],

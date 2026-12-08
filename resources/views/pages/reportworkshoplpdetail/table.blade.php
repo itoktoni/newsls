@@ -5,7 +5,8 @@
         {{-- Form filter saja. Tampilkan -> buka halaman print + Export Excel. --}}
         <form method="GET" action="{{ moduleRoute('getPrint') }}" target="_blank">
             <x-card :label="'Filter Detail Workshop LP'" :icon="'filter_alt'">
-                <x-select name="rs_id" label="Rumah Sakit (Scan)" col="4" :options="$rsOptions" :default="request('rs_id')" placeholder="-- Semua RS --" />
+                <x-select name="rs_id" label="Rumah Sakit (Scan)" col="12" :options="$rsOptions" :default="request('rs_id')" placeholder="-- Semua RS --" />
+                {{-- REMARK SEMENTARA (2026-12-08): filter status/tanggal nonaktif, hanya GUDANG.
                 <x-select name="status_transaksi" label="Status Transaksi" col="4" :options="$statusOptions" :default="request('status_transaksi')" placeholder="-- Semua Status --" />
                 <x-select name="status_proses" label="Status Proses" col="4" :options="$prosesOptions" :default="request('status_proses')" placeholder="-- Semua Proses --" />
                 <div class="col-span-12 md:col-span-4">
@@ -18,6 +19,8 @@
                     <input type="date" name="end" value="{{ request('end') }}"
                         class="w-full h-12 px-4 bg-white border border-outline-variant rounded-lg font-body-sm focus:border-primary-container focus:ring-1 focus:ring-primary-container outline-none transition-all" />
                 </div>
+                --}}
+                <p class="text-sm text-gray-500 col-span-12">Data outstanding dengan status proses GUDANG. Kosongkan RS untuk semua RS.</p>
             </x-card>
             <p class="text-xs text-gray-500 mt-2">Detail per RFID di outstanding (Workshop LP). RS diambil dari rs_scan, tanggal dari outstanding_updated_at.</p>
 

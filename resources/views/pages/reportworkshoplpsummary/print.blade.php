@@ -53,7 +53,9 @@
                 <th>RUMAH SAKIT</th>
                 <th>JENIS LINEN</th>
                 <th>STATUS TRANSAKSI</th>
+                {{-- REMARK 2026-12-08: kolom STATUS PROSES disembunyikan, semua data sudah GUDANG.
                 <th>STATUS PROSES</th>
+                --}}
                 <th>TOTAL</th>
             </tr>
         </thead>
@@ -64,17 +66,19 @@
                 <td>{{ $table->rs_nama ?? '-' }}</td>
                 <td>{{ $table->jenis_nama ?? '-' }}</td>
                 <td>{{ $table->outstanding_status_transaksi ?? '-' }}</td>
+                {{-- REMARK 2026-12-08: kolom STATUS PROSES disembunyikan, semua data sudah GUDANG.
                 <td>{{ $table->outstanding_status_proses ?? '-' }}</td>
+                --}}
                 <td class="num">{{ $table->total }}</td>
             </tr>
             @empty
-            <tr><td colspan="6" style="text-align:center;">Tidak ada data.</td></tr>
+            <tr><td colspan="5" style="text-align:center;">Tidak ada data.</td></tr>
             @endforelse
         </tbody>
         @if(count($data) > 0)
         <tfoot>
             <tr>
-                <td colspan="5">TOTAL</td>
+                <td colspan="4">TOTAL</td>
                 <td class="num">{{ $data->sum('total') }}</td>
             </tr>
         </tfoot>
