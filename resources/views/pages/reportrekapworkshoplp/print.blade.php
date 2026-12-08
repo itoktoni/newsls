@@ -51,9 +51,6 @@
             <tr>
                 <th width="1">No.</th>
                 <th style="width:200px;">Nama Linen</th>
-                @foreach($locations as $locName)
-                <th>{{ $locName }}</th>
-                @endforeach
                 <th class="num">Total (Pcs)</th>
             </tr>
         </thead>
@@ -62,21 +59,15 @@
             <tr>
                 <td>{{ $loop->iteration }}</td>
                 <td>{{ $linen['nama'] }}</td>
-                @foreach($locations as $locKey => $locName)
-                <td class="num">{{ $matrix[$jenisKey][$locKey] ?? 0 }}</td>
-                @endforeach
-                <td class="num"><b>{{ $rowTotal[$jenisKey] ?? 0 }}</b></td>
+                <td class="num"><b>{{ $linen['qty'] }}</b></td>
             </tr>
             @empty
-            <tr><td colspan="{{ count($locations) + 3 }}" style="text-align:center;">Tidak ada data.</td></tr>
+            <tr><td colspan="3" style="text-align:center;">Tidak ada data.</td></tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
                 <th colspan="2" style="text-align:right;">Total:</th>
-                @foreach($locations as $locKey => $locName)
-                <th class="num">{{ $colTotal[$locKey] ?? 0 }}</th>
-                @endforeach
                 <th class="num">{{ $grandQty }}</th>
             </tr>
         </tfoot>

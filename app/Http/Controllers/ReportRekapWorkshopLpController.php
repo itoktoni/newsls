@@ -101,65 +101,38 @@ class ReportRekapWorkshopLpController extends Controller
         $rows = DB::table('outstanding')
             ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'outstanding.outstanding_rfid')
             ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
-            ->leftJoin('ruangan', 'ruangan.ruangan_id', '=', 'outstanding.outstanding_id_ruangan')
             // Catatan: tidak ada kolom outstanding_status_gudang di tabel outstanding,
             // dipakai outstanding_status_proses = 'GUDANG' sebagai filter gudang.
             ->where('outstanding.outstanding_status_proses', 'GUDANG')
             ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', (int) $filter['rs_id']))
             // REMARK SEMENTARA (2026-12-08): filter status/tanggal nonaktif.
-            ->groupBy('detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama', 'jenis_linen.jenis_berat', 'outstanding.outstanding_id_ruangan', 'ruangan.ruangan_nama')
+            ->groupBy('detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
             ->select([
                 'detail_linen.detail_id_jenis as jenis_id',
                 'jenis_linen.jenis_nama as jenis_nama',
-                'jenis_linen.jenis_berat as jenis_berat',
-                'outstanding.outstanding_id_ruangan as ruangan_id',
-                'ruangan.ruangan_nama as ruangan_nama',
                 DB::raw('COUNT(*) as qty'),
             ])
             ->get();
 
-        $locations = [];
         $linens = [];
-        $matrix = [];
+        $grandQty = 0;
 
         foreach ($rows as $row) {
-            $locKey = $row->ruangan_id ?? 'null';
             $jenisKey = (string) ($row->jenis_id ?? 'null');
-
-            $locations[$locKey] = $row->ruangan_nama ?? 'Belum Register';
 
             if (! isset($linens[$jenisKey])) {
                 $linens[$jenisKey] = [
                     'nama' => $row->jenis_nama ?? 'Tanpa Jenis',
-                    'berat' => (float) ($row->jenis_berat ?? 0),
+                    'qty' => 0,
                 ];
             }
 
-            $matrix[$jenisKey][$locKey] = ($matrix[$jenisKey][$locKey] ?? 0) + (int) $row->qty;
+            $linens[$jenisKey]['qty'] += (int) $row->qty;
+            $grandQty += (int) $row->qty;
         }
 
-        asort($locations);
         uasort($linens, fn ($a, $b) => strcmp($a['nama'], $b['nama']));
 
-        $rowTotal = [];
-        $rowKg = [];
-        $colTotal = array_fill_keys(array_keys($locations), 0);
-        $grandQty = 0;
-        $grandKg = 0.0;
-
-        foreach ($linens as $jenisKey => $linen) {
-            $qty = array_sum($matrix[$jenisKey] ?? []);
-            $kg = $qty * $linen['berat'];
-            $rowTotal[$jenisKey] = $qty;
-            $rowKg[$jenisKey] = $kg;
-            $grandQty += $qty;
-            $grandKg += $kg;
-
-            foreach ($matrix[$jenisKey] ?? [] as $locKey => $cell) {
-                $colTotal[$locKey] += $cell;
-            }
-        }
-
-        return compact('locations', 'linens', 'matrix', 'rowTotal', 'rowKg', 'colTotal', 'grandQty', 'grandKg');
+        return compact('linens', 'grandQty');
     }
 }
