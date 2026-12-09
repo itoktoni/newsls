@@ -66,8 +66,8 @@ class ReportWorkshopLpDetailController extends Controller
         $rsNama = $rs->rs_nama ?? 'Semua Rumah Sakit';
         $logoUrl = WebsiteSetting::fileUrl(config('website.logo'));
         $logoAbs = $logoUrl ? url($logoUrl) : null;
-        $periode = (formatDate($validated['start'] ?? null) ?? '-')
-            .' - '.(formatDate($validated['end'] ?? null) ?? '-');
+        $periode = (formatDate($validated['start_date'] ?? null) ?? '-')
+            .' - '.(formatDate($validated['end_date'] ?? null) ?? '-');
 
         $filename = 'detail-workshop-lp-'.now()->format('Ymd-His').'.xls';
 
@@ -134,10 +134,10 @@ class ReportWorkshopLpDetailController extends Controller
         // REMARK SEMENTARA (2026-12-08): hanya filter RS yang aktif, sisanya nonaktif.
         return $request->validate([
             'rs_id' => 'nullable|integer|exists:rs,rs_id',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
             // 'status_transaksi' => 'nullable|string',
             // 'status_proses' => 'nullable|string',
-            // 'start' => 'nullable|date',
-            // 'end' => 'nullable|date|after_or_equal:start',
         ]);
     }
 
@@ -153,7 +153,9 @@ class ReportWorkshopLpDetailController extends Controller
             ->leftJoin('rs', 'rs.rs_id', '=', 'outstanding.outstanding_rs_scan')
             ->where('outstanding.outstanding_status_proses', 'GUDANG')
             ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', $filter['rs_id']))
-            // REMARK SEMENTARA (2026-12-08): filter status/tanggal nonaktif.
+            ->when(! empty($filter['start_date']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '>=', $filter['start_date']))
+            ->when(! empty($filter['end_date']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '<=', $filter['end_date']))
+            // REMARK SEMENTARA (2026-12-08): filter status nonaktif.
             ->select([
                 'outstanding.outstanding_rfid',
                 'outstanding.outstanding_created_at',

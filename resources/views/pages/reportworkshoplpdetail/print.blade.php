@@ -30,6 +30,8 @@
     <tr>
         <td style="vertical-align:middle;">
             <h3><b>DETAIL WORKSHOP</b></h3>
+            <div>RUMAH SAKIT : {{ $rs->rs_nama ?? 'Semua Rumah Sakit' }}</div>
+            <div>Periode : {{ (formatDate($filter['start_date'] ?? null) ?? '-') }} - {{ (formatDate($filter['end_date'] ?? null) ?? '-') }}</div>
         </td>
         <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
