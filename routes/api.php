@@ -3,7 +3,9 @@
 use App\Http\Controllers\Api\ConfigurationController;
 use App\Http\Controllers\Api\DetailApiController;
 use App\Http\Controllers\Api\DownloadApiController;
+use App\Http\Controllers\Api\GantiTagController;
 use App\Http\Controllers\Api\GroupingController;
+use App\Http\Controllers\Api\HapusPackingController;
 use App\Http\Controllers\Api\OpnameApiController;
 use App\Http\Controllers\Api\PackingDeliveryController;
 use App\Http\Controllers\Api\RsApiController;
@@ -74,6 +76,10 @@ Route::middleware(['auth:sanctum', 'rs.access'])->group(function () {
     Route::get('rs/{rsid}', [RsApiController::class, 'detail'])->name('api.rs_detail');
 
     Route::post('detail/rfid', [DetailApiController::class, 'rfid'])->name('api.detail.rfid');
+    // BARU untuk desktop (controller baru, file lama tidak diubah):
+    // cek status packing per RFID (tab Hapus Packing) + ganti RFID (tab Ganti Tag).
+    Route::post('detail/packing-check', [HapusPackingController::class, 'packingCheck'])->name('api.detail.packingCheck');
+    Route::post('detail/ganti-rfid', [GantiTagController::class, 'gantiRfid'])->name('api.detail.gantiRfid');
 
     // =====================================================================
     // 3. REGISTER — registrasi linen massal + dropdown + grouping QC.
@@ -111,6 +117,10 @@ Route::middleware(['auth:sanctum', 'rs.access'])->group(function () {
     // =====================================================================
     Route::post('packing', [PackingDeliveryController::class, 'packing'])->name('api.packing');
     Route::post('delivery', [PackingDeliveryController::class, 'delivery'])->name('api.delivery');
+    // BARU untuk desktop (controller baru HapusPackingController): hapus baris
+    // bersih terbuka + kembalikan outstanding ke GUDANG.
+    Route::delete('packing/{rfid}', [HapusPackingController::class, 'deletePacking'])->name('api.deletePacking');
+    Route::post('packing/delete', [HapusPackingController::class, 'deletePackingBatch'])->name('api.deletePackingBatch');
     Route::get('packing/{code}', [PackingDeliveryController::class, 'printPacking'])->name('api.printPacking');
     Route::get('delivery/{code}', [PackingDeliveryController::class, 'printDelivery'])->name('api.printDelivery');
     Route::get('list/packing/{rsid}', [PackingDeliveryController::class, 'listPacking'])->name('api.listPacking');
