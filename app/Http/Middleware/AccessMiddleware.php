@@ -66,7 +66,8 @@ class AccessMiddleware
     }
 
     /**
-     * Halaman yang boleh dibuka role RS: disamakan dengan user (allowlist print).
+     * Halaman yang boleh dibuka role RS: allowlist user minus retur/rewash
+     * (detail, rekap, summary) — sinkron dengan $rsPrintRoutes di menu-items.
      */
     private function isRsAllowed(?string $routeName): bool
     {
@@ -75,7 +76,20 @@ class AccessMiddleware
             return true;
         }
 
-        return $this->isReportOnlyAllowed($routeName);
+        if (! $this->isReportOnlyAllowed($routeName)) {
+            return false;
+        }
+
+        $module = explode('.', (string) $routeName, 2)[0];
+
+        return ! in_array($module, [
+            'report-detail-retur',
+            'report-detail-rewash',
+            'report-rekap-retur',
+            'report-rekap-rewash',
+            'report-summary-pengiriman-retur',
+            'report-summary-pengiriman-rewash',
+        ], true);
     }
 
     /**

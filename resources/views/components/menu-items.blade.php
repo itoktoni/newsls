@@ -6,7 +6,8 @@
     // Normalisasi ke string lowercase agar kebal format nilai role di DB.
     $role = strtolower(trim((string) (auth()->user()?->role ?? '')));
     $reportOnly = in_array($role, ['user', 'rs'], true);
-    // Role user: hanya menu print (allowlist) — sesuai permintaan.
+    // Role user: allowlist menu print. Role rs: sama minus retur/rewash
+    // (detail, rekap, summary).
     $userPrintRoutes = [
         'report-data-linen.getTable',
         'report-register-linen.getTable',
@@ -30,6 +31,15 @@
         'report-opname-summary.getTable',
         'report-opname-hilang.getTable',
     ];
+    $rsHiddenRoutes = [
+        'report-detail-retur.getTable',
+        'report-detail-rewash.getTable',
+        'report-rekap-retur.getTable',
+        'report-rekap-rewash.getTable',
+        'report-summary-pengiriman-retur.getTable',
+        'report-summary-pengiriman-rewash.getTable',
+    ];
+    $rsPrintRoutes = array_values(array_diff($userPrintRoutes, $rsHiddenRoutes));
     // Admin: sembunyikan section CMS dan Settings.
     $adminHide = auth()->user()?->role === \App\Enums\RoleEnum::ADMIN;
 @endphp
@@ -39,8 +49,10 @@
     @php
         $sectionItems = $section['items'];
         if ($reportOnly) {
-            // Dashboard (router sesuai role) tetap tampil; user & rs = allowlist print saja.
-            $sectionItems = array_values(array_filter($sectionItems, function ($i) use ($userPrintRoutes) {
+            // Dashboard (router sesuai role) tetap tampil; user = allowlist
+            // print, rs = allowlist minus retur/rewash.
+            $allowedRoutes = $role === 'rs' ? $rsPrintRoutes : $userPrintRoutes;
+            $sectionItems = array_values(array_filter($sectionItems, function ($i) use ($allowedRoutes) {
                 if ($i['route'] === 'dashboard') {
                     return true;
                 }
@@ -50,7 +62,7 @@
                     $key .= '.getTable';
                 }
 
-                return in_array($key, $userPrintRoutes, true);
+                return in_array($key, $allowedRoutes, true);
             }));
         }
     @endphp
