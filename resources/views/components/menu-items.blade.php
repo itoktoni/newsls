@@ -36,6 +36,8 @@
         'report-detail-rewash.getTable',
         'report-rekap-retur.getTable',
         'report-rekap-rewash.getTable',
+        'report-detail-pengiriman-retur.getTable',
+        'report-detail-pengiriman-rewash.getTable',
         'report-summary-pengiriman-retur.getTable',
         'report-summary-pengiriman-rewash.getTable',
     ];

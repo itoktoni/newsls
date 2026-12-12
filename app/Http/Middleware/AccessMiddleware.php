@@ -87,6 +87,8 @@ class AccessMiddleware
             'report-detail-rewash',
             'report-rekap-retur',
             'report-rekap-rewash',
+            'report-detail-pengiriman-retur',
+            'report-detail-pengiriman-rewash',
             'report-summary-pengiriman-retur',
             'report-summary-pengiriman-rewash',
         ], true);
