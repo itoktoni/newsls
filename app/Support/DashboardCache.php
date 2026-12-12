@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Cache pendek untuk payload dashboard (array plain, bukan object chart).
@@ -70,6 +72,33 @@ class DashboardCache
             ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'bersih.bersih_rfid')
             ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
             ->sum('jenis_linen.jenis_berat');
+    }
+
+    /**
+     * Timbangan kotor (kg) per tanggal = SUM transaksi_master.master_qty
+     * status KOTOR — sumber yang sama dengan Report Invoice. Dipakai badge
+     * kg dashboard (jenis_berat master belum terisi sehingga SUM via
+     * detail_linen selalu ~0).
+     *
+     * @return array<string, float> tanggal Y-m-d => kg
+     */
+    public static function sumKotorTimbanganRange(?int $rsId, mixed $from, mixed $to): array
+    {
+        if (! Schema::hasTable('transaksi_master')) {
+            return [];
+        }
+
+        $rows = User::applyRsFilter(
+            DB::table('transaksi_master')
+                ->where('transaksi_master.master_status', 'KOTOR')
+                ->whereDate('transaksi_master.master_tanggal', '>=', $from)
+                ->whereDate('transaksi_master.master_tanggal', '<=', $to),
+            'transaksi_master.master_rs_id',
+            $rsId
+        )->selectRaw('DATE(transaksi_master.master_tanggal) as d, SUM(transaksi_master.master_qty) as kg')
+            ->groupBy('d')->pluck('kg', 'd');
+
+        return $rows->map(fn ($v) => (float) $v)->all();
     }
 
     public static function key(string $scope, string $segment): string

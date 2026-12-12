@@ -6,6 +6,30 @@
     // Normalisasi ke string lowercase agar kebal format nilai role di DB.
     $role = strtolower(trim((string) (auth()->user()?->role ?? '')));
     $reportOnly = in_array($role, ['user', 'rs'], true);
+    // Role user: hanya menu print (allowlist) — sesuai permintaan.
+    $userPrintRoutes = [
+        'report-data-linen.getTable',
+        'report-register-linen.getTable',
+        'report-detail-kotor.getTable',
+        'report-detail-retur.getTable',
+        'report-detail-rewash.getTable',
+        'report-rekap-kotor.getTable',
+        'report-rekap-bersih.getTable',
+        'report-rekap-retur.getTable',
+        'report-rekap-rewash.getTable',
+        'report-detail-pengiriman-bersih.getTable',
+        'report-detail-pengiriman-retur.getTable',
+        'report-detail-pengiriman-rewash.getTable',
+        'report-detail-pengiriman-linen-baru.getTable',
+        'report-summary-pengiriman-bersih.getTable',
+        'report-summary-pengiriman-retur.getTable',
+        'report-summary-pengiriman-rewash.getTable',
+        'report-summary-pengiriman-linen-baru.getTable',
+        'report-rekap-opname.getTable',
+        'report-opname-detail.getTable',
+        'report-opname-summary.getTable',
+        'report-opname-hilang.getTable',
+    ];
     // Admin: sembunyikan section CMS dan Settings.
     $adminHide = auth()->user()?->role === \App\Enums\RoleEnum::ADMIN;
 @endphp
@@ -15,8 +39,19 @@
     @php
         $sectionItems = $section['items'];
         if ($reportOnly) {
-            // Dashboard (router sesuai role) tetap tampil; sisanya hanya report non-invoice.
-            $sectionItems = array_values(array_filter($sectionItems, fn ($i) => $i['route'] === 'dashboard' || (str_starts_with($i['route'], 'report-') && ! str_starts_with($i['route'], 'report-invoice'))));
+            // Dashboard (router sesuai role) tetap tampil; user & rs = allowlist print saja.
+            $sectionItems = array_values(array_filter($sectionItems, function ($i) use ($userPrintRoutes) {
+                if ($i['route'] === 'dashboard') {
+                    return true;
+                }
+                $key = $i['route'];
+                // $item['route'] di menu.php tanpa suffix method; normalisasi ke .getTable.
+                if (! str_contains($key, '.')) {
+                    $key .= '.getTable';
+                }
+
+                return in_array($key, $userPrintRoutes, true);
+            }));
         }
     @endphp
     @if(count($sectionItems) === 0) @continue @endif

@@ -106,6 +106,11 @@ class UsersController extends Controller
             $request->merge(['avatar' => $avatar]);
         }
 
+        // Password kosong = jangan simpan (agar tidak jadi hash string kosong).
+        if (! $request->filled('password')) {
+            $request->request->remove('password');
+        }
+
         $payload = CreateAction::run($request, $this->model);
         if (($payload['status'] ?? false) && isset($payload['data']->id)) {
             $this->syncRsGuarded((int) $payload['data']->id, (array) $request->input('rs_ids', []));
@@ -122,6 +127,12 @@ class UsersController extends Controller
         $avatar = $this->handleAvatar($request, $existing);
         if ($avatar !== $existing) {
             $request->merge(['avatar' => $avatar]);
+        }
+
+        // Password kosong = password lama dipertahankan (jangan timpa
+        // dengan hash string kosong yang bikin user tidak bisa login).
+        if (! $request->filled('password')) {
+            $request->request->remove('password');
         }
 
         $payload = UpdateAction::run($request, $id, $this->model);

@@ -38,7 +38,7 @@ class AdminDashboardController extends Controller
         $rsId = $request->integer('rs_id') ?: null;
         $rsOptions = Rs::orderBy('rs_nama')->pluck('rs_nama', 'rs_id')->all();
 
-        $payload = DashboardCache::remember($scope, 'admin:stats:v3:rs-'.($rsId ?? 'all'), function () use ($rsId) {
+        $payload = DashboardCache::remember($scope, 'admin:stats:v4:rs-'.($rsId ?? 'all'), function () use ($rsId) {
             $gudangId = Warehouse::utamaId();
 
             // Kotor = baris transaksi KOTOR hari ini (sama dengan sumber
@@ -85,15 +85,15 @@ class AdminDashboardController extends Controller
             ];
 
             $sebaran = $sebaranBase
-                ->join('ruangan', 'ruangan.ruangan_id', '=', 'detail_linen.detail_id_ruangan')
-                ->selectRaw('detail_linen.detail_id_ruangan as ruangan_id, ruangan.ruangan_nama, COUNT(*) as stok')
-                ->groupBy('detail_linen.detail_id_ruangan', 'ruangan.ruangan_nama')
+                ->join('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
+                ->selectRaw('detail_linen.detail_id_jenis as jenis_id, jenis_linen.jenis_nama, COUNT(*) as stok')
+                ->groupBy('detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
                 ->orderBy('stok')
                 ->limit((int) config('dashboard.top_ruangan', 12))
                 ->get()
                 ->map(fn ($row) => [
-                    'ruangan_id' => $row->ruangan_id,
-                    'ruangan_nama' => $row->ruangan_nama,
+                    'jenis_id' => $row->jenis_id,
+                    'jenis_nama' => $row->jenis_nama,
                     'stok' => (int) $row->stok,
                     'par' => null,
                     'level' => (int) $row->stok === 0 ? 'danger' : ((int) $row->stok < 5 ? 'warn' : 'ok'),
@@ -115,15 +115,8 @@ class AdminDashboardController extends Controller
                     ->count(),
             ];
 
-            // Dashboard overview — recent users untuk tabel bawah.
-            $recentUsers = User::latest()->limit(5)->get()
-                ->map(fn ($user) => [
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'role' => $user->role,
-                    'created_at' => $user->created_at?->format('d M Y'),
-                ])
-                ->all();
+            // Dashboard overview.
+            $recentUsers = [];
 
             return compact('kpi', 'sebaran', 'health', 'opname', 'recentUsers');
         });

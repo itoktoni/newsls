@@ -1,6 +1,7 @@
 <?php
 /** @var array $kpi */
 /** @var int|null $selectedRs */
+/** @var string|null $rsTitle */
 /** @var array $rsOptions */
 /** @var \Illuminate\Support\Collection $alert */
 /** @var \ArielMejiaDev\LarapexCharts\LarapexChart $chart */
@@ -16,9 +17,10 @@ use App\Enums\LinenStatusEnum;
         </div>
 
         <x-breadcrumb :items="[
-            ['url' => route('dashboard.rs'), 'label' => 'Dashboard RS'],
+            ['url' => route('dashboard.rs'), 'label' => ! empty($rsTitle) ? $rsTitle : 'Dashboard RS'],
         ]" />
 
+        @if(empty($hideRsFilter))
         <form method="GET" action="{{ route('dashboard.rs') }}">
             <x-card label="Filter Rumah Sakit" icon="local_hospital">
                 <x-select name="rs_id" label="Rumah Sakit" col="4" :options="$rsOptions" :default="$selectedRs" placeholder="-- Semua RS Saya --" />
@@ -30,39 +32,69 @@ use App\Enums\LinenStatusEnum;
                 })();
             </script>
         </form>
+        @endif
 
         <x-stat-widget :items="[
             [
-                'value' => number_format($kpi['register']),
-                'label' => 'Register',
-                'icon_name' => 'app_registration',
-                'bg_color' => 'bg-primary/10',
-                'icon_color' => 'text-primary',
+                'value' => number_format($kpi['kotor_kemarin'] ?? 0),
+                'label' => 'Kotor Kemarin',
+                'icon_name' => 'history',
+                'bg_color' => 'bg-warning/10',
+                'icon_color' => 'text-warning',
+                'badge' => formatQty($kpi['kotor_kemarin_kg'] ?? 0).' kg',
             ],
             [
-                'value' => number_format($kpi['kotor']),
-                'label' => 'Kotor',
+                'value' => number_format($kpi['kotor'] ?? 0),
+                'label' => 'Kotor Hari Ini',
                 'icon_name' => 'local_laundry_service',
                 'bg_color' => 'bg-warning/10',
                 'icon_color' => 'text-warning',
                 'badge' => formatQty($kpi['kotor_kg'] ?? 0).' kg',
             ],
             [
-                'value' => number_format($kpi['pending']),
-                'label' => 'Pending',
-                'icon_name' => 'pending_actions',
-                'bg_color' => 'bg-info/10',
-                'icon_color' => 'text-info',
-            ],
-            [
-                'value' => number_format($kpi['bersih']),
-                'label' => 'Bersih',
+                'value' => number_format($kpi['bersih'] ?? 0),
+                'label' => 'Bersih Hari Ini',
                 'icon_name' => 'task_alt',
                 'bg_color' => 'bg-success/10',
                 'icon_color' => 'text-success',
                 'badge' => formatQty($kpi['bersih_kg'] ?? 0).' kg',
             ],
+            [
+                'value' => number_format($kpi['available'] ?? 0),
+                'label' => 'Available Linen',
+                'icon_name' => 'inventory_2',
+                'bg_color' => 'bg-success/10',
+                'icon_color' => 'text-success',
+            ],
         ]" />
+
+        @if(empty($hideRsFilter))
+        <x-card label="Detail Linen Rumah Sakit" icon="qr_code_2" :noGrid="true">
+            <x-stat-widget :items="[
+                [
+                    'value' => number_format($kpi['available'] ?? 0),
+                    'label' => 'Total Available Linen',
+                    'icon_name' => 'inventory_2',
+                    'bg_color' => 'bg-success/10',
+                    'icon_color' => 'text-success',
+                ],
+                [
+                    'value' => number_format($kpi['total_jenis'] ?? 0),
+                    'label' => 'Jenis',
+                    'icon_name' => 'laundry',
+                    'bg_color' => 'bg-info/10',
+                    'icon_color' => 'text-info',
+                ],
+                [
+                    'value' => number_format($kpi['total_ruangan'] ?? 0),
+                    'label' => 'Ruangan',
+                    'icon_name' => 'meeting_room',
+                    'bg_color' => 'bg-primary/10',
+                    'icon_color' => 'text-primary',
+                ],
+            ]" />
+        </x-card>
+        @endif
 
         @if ($alert->isNotEmpty())
             <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
@@ -75,6 +107,6 @@ use App\Enums\LinenStatusEnum;
             </div>
         @endif
 
-        <x-chart-widget title="Kotor vs Bersih 7 Hari" :chart="$chart" />
+        <x-chart-widget title="Kotor Kemarin vs Bersih vs Kotor 7 Hari" :chart="$chart" />
     </div>
 </x-layouts::app>

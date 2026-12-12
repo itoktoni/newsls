@@ -18,8 +18,8 @@ use Illuminate\Support\Facades\DB;
  * Report Register Linen — adopsi andalan ReportRegisterLinenController.
  *
  * List linen yang diregister (detail_created_at) + filter RS/jenis/
- * ruangan/cuci/status register. Proteksi data besar: count dulu,
- * > REPORT_CHUNK otomatis streaming Excel per chunk 1000.
+ * ruangan/cuci/status register. getPrint selalu HTML, export via
+ * getExportExcel streaming per chunk 1000.
  *
  * Tanpa $this->model sehingga lolos authorize.
  */
@@ -40,11 +40,7 @@ class ReportRegisterLinenController extends Controller
         $validated = $this->validateRegister($request);
         $query = $this->registerBaseQuery($validated);
 
-        $threshold = (int) env('REPORT_CHUNK', 10000);
-        if ($threshold > 0 && (clone $query)->count() > $threshold) {
-            return $this->getExportExcel($request);
-        }
-
+        // Tampilkan selalu render HTML — jangan alihkan otomatis ke download.
         $data = (clone $query)->orderBy('detail_linen.detail_created_at')->get();
         $rs = ! empty($validated['rs_id'])
             ? Rs::where('rs_id', $validated['rs_id'])->first()

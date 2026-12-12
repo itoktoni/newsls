@@ -66,38 +66,21 @@ class AccessMiddleware
     }
 
     /**
-     * Halaman yang boleh dibuka role RS: dashboard RS + report
-     * (kecuali invoice internal) + profil sendiri + notifikasi/token.
+     * Halaman yang boleh dibuka role RS: disamakan dengan user (allowlist print).
      */
     private function isRsAllowed(?string $routeName): bool
     {
-        // Closure tanpa nama (notifikasi/token milik sendiri).
-        if ($routeName === null) {
+        // Dashboard RS tetap boleh (router dashboard role rs mengarah ke sini).
+        if ($routeName === 'dashboard.rs') {
             return true;
         }
 
-        // Router dashboard + dashboard RS.
-        if (in_array($routeName, ['dashboard', 'dashboard.rs'], true)) {
-            return true;
-        }
-
-        // Profil sendiri (settings/profile, appearance, security) tetap boleh.
-        if (str_starts_with($routeName, 'profile.')
-            || str_starts_with($routeName, 'appearance.')
-            || str_starts_with($routeName, 'security.')) {
-            return true;
-        }
-
-        if (! str_starts_with($routeName, 'report-')) {
-            return false;
-        }
-
-        // Invoice khusus internal — disembunyikan dari akun RS.
-        return ! str_starts_with($routeName, 'report-invoice');
+        return $this->isReportOnlyAllowed($routeName);
     }
 
     /**
      * Halaman yang boleh dibuka role user (report-only).
+     * Allowlist print saja — sinkron dengan $userPrintRoutes di menu-items.blade.php.
      */
     private function isReportOnlyAllowed(?string $routeName): bool
     {
@@ -106,17 +89,43 @@ class AccessMiddleware
             return true;
         }
 
-        // Router dashboard → redirect ke report default.
-        if ($routeName === 'dashboard') {
+        // Router dashboard → redirect ke dashboard RS (home user & rs).
+        if (in_array($routeName, ['dashboard', 'dashboard.rs'], true)) {
             return true;
         }
 
-        if (! str_starts_with($routeName, 'report-')) {
-            return false;
+        // Profil sendiri tetap boleh.
+        if (str_starts_with($routeName, 'profile.')
+            || str_starts_with($routeName, 'appearance.')
+            || str_starts_with($routeName, 'security.')) {
+            return true;
         }
 
-        // Invoice khusus internal — disembunyikan dari akun report-only.
-        return ! str_starts_with($routeName, 'report-invoice');
+        $module = explode('.', $routeName, 2)[0];
+
+        return in_array($module, [
+            'report-data-linen',
+            'report-register-linen',
+            'report-detail-kotor',
+            'report-detail-retur',
+            'report-detail-rewash',
+            'report-rekap-kotor',
+            'report-rekap-bersih',
+            'report-rekap-retur',
+            'report-rekap-rewash',
+            'report-detail-pengiriman-bersih',
+            'report-detail-pengiriman-retur',
+            'report-detail-pengiriman-rewash',
+            'report-detail-pengiriman-linen-baru',
+            'report-summary-pengiriman-bersih',
+            'report-summary-pengiriman-retur',
+            'report-summary-pengiriman-rewash',
+            'report-summary-pengiriman-linen-baru',
+            'report-rekap-opname',
+            'report-opname-detail',
+            'report-opname-summary',
+            'report-opname-hilang',
+        ], true);
     }
 
     /**

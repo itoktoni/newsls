@@ -20,8 +20,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Data besar (ala andalan):
  * - set_time_limit(0) agar tidak timeout.
- * - getPrint tanpa limit — sebesar filter; bila baris melebihi REPORT_CHUNK
- *   (default 10000, = APP_CHUNK andalan) otomatis dialihkan ke streaming Excel.
+ * - getPrint selalu render HTML — tanpa limit, sebesar filter.
  * - getExportExcel streaming per chunk 1000 + flush (tanpa ->get()),
  *   jadi memory tetap kecil berapa pun jumlah barisnya.
  *
@@ -44,14 +43,9 @@ class ReportDataLinenController extends Controller
 
         $query = $this->baseQuery($request);
 
-        // Ala andalan: render HTML puluhan ribu baris bikin browser/PHP jebol,
-        // jadi bila melebihi ambang langsung kirim sebagai streaming Excel.
-        // Tanpa limit — batasnya = filter yang dipilih.
-        $threshold = (int) env('REPORT_CHUNK', 10000);
-        if ($threshold > 0 && (clone $query)->count() > $threshold) {
-            return $this->getExportExcel($request);
-        }
-
+        // Tampilkan selalu render HTML (tab baru). Untuk data besar gunakan
+        // tombol Export Excel secara eksplisit — jangan alihkan otomatis
+        // ke download karena membingungkan user.
         $data = (clone $query)->orderBy('detail_linen.detail_rfid')->get();
 
         $rs = $request->filled('rs_id')

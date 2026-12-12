@@ -13,98 +13,131 @@ use Illuminate\Support\Facades\DB;
 class DashboardChart
 {
     /**
-     * Kotor (transaksi KOTOR) vs Bersih (tabel bersih) per hari untuk
-     * dashboard RS — ikut filter RS terpilih (null = semua RS milik user).
+     * Kotor Kemarin vs Bersih vs Kotor per hari (7 hari) untuk dashboard RS —
+     * ikut filter RS terpilih (null = semua RS milik user).
      */
     public function kotorVsBersihRs(?int $rsId, int $days = 7): LarapexChart
     {
         $data = $this->kotorVsBersihRsData($rsId, $days);
 
-        return (new LarapexChart)->areaChart()
-            ->setTitle('Kotor vs Bersih ('.$days.' hari)')
-            ->setSubtitle('Transaksi kotor vs linen bersih harian')
-            ->addData($data['kotor'])
-            ->addData($data['bersih'])
+        return (new LarapexChart)->barChart()
+            ->setTitle('Kotor Kemarin vs Bersih vs Kotor ('.$days.' hari)')
+            ->setSubtitle('Kotor H-1 vs bersih vs kotor harian')
+            ->addData($data['kotor_kemarin'], 'Kotor Kemarin')
+            ->addData($data['bersih'], 'Bersih')
+            ->addData($data['kotor'], 'Kotor')
             ->setXAxis($data['labels'])
-            ->setColors(['#dc2626', '#16a34a'])
-            ->setGrid()
-            ->setMarkers(['#dc2626', '#16a34a'], 4, 6);
+            ->setColors(['#d97706', '#16a34a', '#dc2626'])
+            ->setGrid();
     }
 
     /**
-     * @return array{labels: string[], kotor: int[], bersih: int[]}
+     * @return array{labels: string[], kotor_kemarin: int[], kotor: int[], bersih: int[]}
      */
     public function kotorVsBersihRsData(?int $rsId, int $days = 7): array
     {
-        $segment = "chart:kotorBersihRs:{$days}:rs:".($rsId ?? 'all');
+        $segment = "chart:kotorBersihRs3:{$days}:rs:".($rsId ?? 'all');
 
         return DashboardCache::remember(DashboardCache::userScope(), $segment, function () use ($rsId, $days) {
+            $start = Carbon::today()->subDays($days - 1);
+            // 2 query grup (bukan 3x7 query) — penting karena DB remote.
+            $kotorByDate = User::applyRsFilter(
+                Transaksi::where('transaksi_status', 'KOTOR')
+                    ->whereDate('transaksi_created_at', '>=', $start->copy()->subDay()),
+                ['transaksi.transaksi_rs_ori', 'transaksi.transaksi_rs_scan'],
+                $rsId
+            )->selectRaw('DATE(transaksi_created_at) as d, COUNT(*) as c')
+                ->groupBy('d')->pluck('c', 'd');
+            $bersihByDate = User::applyRsFilter(
+                DB::table('bersih')->where('bersih_status', 'BERSIH')
+                    ->whereDate('bersih_created_at', '>=', $start),
+                'bersih.bersih_id_rs',
+                $rsId
+            )->selectRaw('DATE(bersih_created_at) as d, COUNT(*) as c')
+                ->groupBy('d')->pluck('c', 'd');
+
             $labels = [];
+            $kotorKemarin = [];
             $kotor = [];
             $bersih = [];
 
             for ($i = 0; $i < $days; $i++) {
                 $d = Carbon::today()->subDays($days - 1 - $i);
+                $key = $d->toDateString();
                 $labels[] = $d->format('d M');
-                $kotor[] = User::applyRsFilter(
-                    Transaksi::where('transaksi_status', 'KOTOR')->whereDate('transaksi_created_at', $d),
-                    ['transaksi.transaksi_rs_ori', 'transaksi.transaksi_rs_scan'],
-                    $rsId
-                )->count();
-                $bersih[] = User::applyRsFilter(
-                    DB::table('bersih')->where('bersih_status', 'BERSIH')->whereDate('bersih_created_at', $d),
-                    'bersih.bersih_id_rs',
-                    $rsId
-                )->count();
+                $kotorKemarin[] = (int) ($kotorByDate[$d->copy()->subDay()->toDateString()] ?? 0);
+                $kotor[] = (int) ($kotorByDate[$key] ?? 0);
+                $bersih[] = (int) ($bersihByDate[$key] ?? 0);
             }
 
-            return compact('labels', 'kotor', 'bersih');
+            return [
+                'labels' => $labels,
+                'kotor_kemarin' => $kotorKemarin,
+                'kotor' => $kotor,
+                'bersih' => $bersih,
+            ];
         });
     }
 
     /**
-     * Kotor (transaksi KOTOR) vs Bersih (tabel bersih) per hari — N hari terakhir.
+     * Kotor Kemarin vs Bersih vs Kotor Hari Ini per hari — N hari terakhir.
+     * 3 seri warna beda: kotor kemarin (kotor H-1 tiap titik), bersih, kotor.
      */
     public function kotorVsBersih(int $days = 7): LarapexChart
     {
         $data = $this->kotorVsBersihData($days);
 
-        return (new LarapexChart)->areaChart()
-            ->setTitle('Kotor vs Bersih ('.$days.' hari)')
-            ->setSubtitle('Transaksi kotor vs linen bersih harian')
-            ->addData($data['kotor'])
-            ->addData($data['bersih'])
+        return (new LarapexChart)->barChart()
+            ->setTitle('Kotor Kemarin vs Bersih vs Kotor ('.$days.' hari)')
+            ->setSubtitle('Kotor H-1 vs bersih vs kotor harian')
+            ->addData($data['kotor_kemarin'], 'Kotor Kemarin')
+            ->addData($data['bersih'], 'Bersih')
+            ->addData($data['kotor'], 'Kotor')
             ->setXAxis($data['labels'])
-            ->setColors(['#dc2626', '#16a34a'])
-            ->setGrid()
-            ->setMarkers(['#dc2626', '#16a34a'], 4, 6);
+            ->setColors(['#d97706', '#16a34a', '#dc2626'])
+            ->setGrid();
     }
 
     /**
-     * Data mentah chart area (di-cache sebagai array — bukan object Larapex).
+     * Data mentah chart (di-cache sebagai array — bukan object Larapex).
      *
-     * @return array{labels: string[], kotor: int[], bersih: int[]}
+     * @return array{labels: string[], kotor_kemarin: int[], kotor: int[], bersih: int[]}
      */
     public function kotorVsBersihData(int $days = 7): array
     {
-        return DashboardCache::remember('global', "chart:kotorBersih:{$days}", function () use ($days) {
+        return DashboardCache::remember('global', "chart:kotorBersih3:{$days}", function () use ($days) {
+            $start = Carbon::today()->subDays($days - 1);
+            // 2 query grup (bukan 3x7 query) — penting karena DB remote.
+            $kotorByDate = Transaksi::where('transaksi_status', 'KOTOR')
+                ->whereDate('transaksi_created_at', '>=', $start->copy()->subDay())
+                ->selectRaw('DATE(transaksi_created_at) as d, COUNT(*) as c')
+                ->groupBy('d')->pluck('c', 'd');
+            $bersihByDate = DB::table('bersih')
+                ->where('bersih_status', 'BERSIH')
+                ->whereDate('bersih_created_at', '>=', $start)
+                ->selectRaw('DATE(bersih_created_at) as d, COUNT(*) as c')
+                ->groupBy('d')->pluck('c', 'd');
+
             $labels = [];
+            $kotorKemarin = [];
             $kotor = [];
             $bersih = [];
 
             for ($i = 0; $i < $days; $i++) {
                 $d = Carbon::today()->subDays($days - 1 - $i);
+                $key = $d->toDateString();
                 $labels[] = $d->format('d M');
-                $kotor[] = Transaksi::where('transaksi_status', 'KOTOR')
-                    ->whereDate('transaksi_created_at', $d)
-                    ->count();
-                $bersih[] = DB::table('bersih')
-                    ->where('bersih_status', 'BERSIH')
-                    ->whereDate('bersih_created_at', $d)
-                    ->count();
+                $kotorKemarin[] = (int) ($kotorByDate[$d->copy()->subDay()->toDateString()] ?? 0);
+                $kotor[] = (int) ($kotorByDate[$key] ?? 0);
+                $bersih[] = (int) ($bersihByDate[$key] ?? 0);
             }
 
-            return compact('labels', 'kotor', 'bersih');
+            return [
+                'labels' => $labels,
+                'kotor_kemarin' => $kotorKemarin,
+                'kotor' => $kotor,
+                'bersih' => $bersih,
+            ];
         });
     }
 
