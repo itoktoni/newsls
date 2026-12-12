@@ -225,12 +225,21 @@ class User extends Authenticatable
             return null;
         }
         $ids = static::rsIdsFor((int) $user->id);
+        $role = strtolower(trim((string) ($user->role ?? '')));
 
         // Role user/rs wajib ikut pengaturan mapping (pivot rs_dan_user):
         // tanpa mapping = tidak ada RS yang boleh dilihat (bukan semua RS).
         // Role lain (laundry/editor) tetap: tanpa mapping = semua.
-        if ($ids === [] && in_array(strtolower(trim((string) ($user->role ?? ''))), ['user', 'rs'], true)) {
+        if ($ids === [] && in_array($role, ['user', 'rs'], true)) {
             return [];
+        }
+
+        // Role rs dikunci 1 RS saja: ambil terkecil agar deterministik.
+        // Mapping-nya sendiri harusnya memang hanya 1 RS per akun rs.
+        if ($role === 'rs' && $ids !== []) {
+            sort($ids);
+
+            return [((int) $ids[0])];
         }
 
         return $ids === [] ? null : $ids;

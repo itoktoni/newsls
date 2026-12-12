@@ -8,8 +8,6 @@
                 <x-select name="rs_id" label="Rumah Sakit" col="4" :options="$rsOptions" :default="request('rs_id')" placeholder="-- Semua RS --" />
                 <x-select name="jenis_id" label="Jenis Linen" col="4" :options="$jenisOptions" :default="request('jenis_id')" placeholder="-- Semua Jenis --" />
                 <x-select name="ruangan_id" label="Ruangan" col="4" :options="$ruanganOptions" :default="request('ruangan_id')" placeholder="-- Semua Ruangan --" />
-                <x-select name="status_cuci" label="Cuci/Rental" col="4" :options="$cuciOptions" :default="request('status_cuci')" placeholder="-- Semua --" />
-                <x-select name="status_register" label="Status Registrasi" col="4" :options="$registerOptions" :default="request('status_register')" placeholder="-- Semua --" />
                 <div class="col-span-12 md:col-span-4">
                     <label class="font-body-sm text-body-sm font-bold text-on-surface-variant block mb-1">Tanggal Awal</label>
                     <input type="date" name="start_date" value="{{ request('start_date') }}"
