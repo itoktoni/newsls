@@ -197,6 +197,12 @@ class ReportDataLinenController extends Controller
             $query->where('detail_linen.detail_status_linen', $request->input('status_linen'));
         }
 
+        // Role rs/user hanya boleh melihat stok BERSIH.
+        $role = strtolower(trim((string) ($request->user()?->role ?? '')));
+        if (in_array($role, ['rs', 'user'], true)) {
+            $query->where('detail_linen.detail_status_linen', LinenStatusEnum::BERSIH);
+        }
+
         if ($request->filled('status_cuci')) {
             $query->where('detail_linen.detail_status_cuci', $request->input('status_cuci'));
         }

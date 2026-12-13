@@ -9,7 +9,9 @@
                 <x-select name="rs_id" label="Rumah Sakit" col="4" :options="$rsOptions" :default="request('rs_id')" placeholder="-- Semua RS --" />
                 <x-select name="ruangan_id" label="Ruangan" col="4" :options="$ruanganOptions" :default="request('ruangan_id')" placeholder="-- Semua Ruangan --" />
                 <x-select name="jenis_id" label="Jenis Linen" col="4" :options="$jenisOptions" :default="request('jenis_id')" placeholder="-- Semua Jenis --" />
+                @if(!in_array(strtolower(trim((string) (auth()->user()?->role ?? ''))), ['rs', 'user'], true))
                 <x-select name="status_linen" label="Posisi Terakhir" col="4" :options="$linenOptions" :default="request('status_linen')" placeholder="-- Semua Status --" />
+                @endif
                 <x-select name="status_cuci" label="Cuci/Rental" col="4" :options="$cuciOptions" :default="request('status_cuci')" placeholder="-- Semua --" />
                 <div class="col-span-12 md:col-span-4">
                     <label class="font-body-sm text-body-sm font-bold text-on-surface-variant block mb-1">Cari RFID</label>

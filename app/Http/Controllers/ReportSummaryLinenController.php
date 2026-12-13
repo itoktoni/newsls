@@ -146,6 +146,12 @@ class ReportSummaryLinenController extends Controller
             $query = User::scopeRs($query, 'detail_linen.detail_id_rs');
         }
 
+        // Role rs/user hanya boleh melihat stok BERSIH.
+        $role = strtolower(trim((string) (auth()->user()?->role ?? '')));
+        if (in_array($role, ['rs', 'user'], true)) {
+            $query->where('detail_linen.detail_status_linen', \App\Enums\LinenStatusEnum::BERSIH);
+        }
+
         return $query
             ->when(! empty($filter['jenis_id']), fn ($q) => $q->where('detail_linen.detail_id_jenis', $filter['jenis_id']))
             ->groupBy('detail_linen.detail_id_rs', 'rs.rs_nama', 'detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
