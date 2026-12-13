@@ -10,7 +10,6 @@
     // (detail, rekap, summary).
     $userPrintRoutes = [
         'report-data-linen.getTable',
-        'report-register-linen.getTable',
         'report-detail-kotor.getTable',
         'report-detail-retur.getTable',
         'report-detail-rewash.getTable',

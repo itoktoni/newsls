@@ -121,7 +121,6 @@ class AccessMiddleware
 
         return in_array($module, [
             'report-data-linen',
-            'report-register-linen',
             'report-detail-kotor',
             'report-detail-retur',
             'report-detail-rewash',
