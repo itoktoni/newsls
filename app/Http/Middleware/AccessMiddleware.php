@@ -140,6 +140,7 @@ class AccessMiddleware
             'report-opname-detail',
             'report-opname-summary',
             'report-opname-hilang',
+            'report-summary-linen',
         ], true);
     }
 

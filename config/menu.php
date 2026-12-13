@@ -56,6 +56,7 @@ return [
             'label' => 'Report Linen',
             'items' => [
                 ['route' => 'report-data-linen.getTable', 'icon' => 'print', 'label' => 'Data Linen', 'match' => ['report-data-linen.*']],
+                ['route' => 'report-summary-linen.getTable', 'icon' => 'summarize', 'label' => 'Summary Linen', 'match' => ['report-summary-linen.*']],
                 ['route' => 'report-register-linen.getTable', 'icon' => 'app_registration', 'label' => 'Register Linen', 'match' => ['report-register-linen.*']],
                 ['route' => 'report-hilang-linen.getTable', 'icon' => 'schedule', 'label' => 'Stagnan di RS', 'match' => ['report-hilang-linen.*']],
                 ['route' => 'report-cycle-linen.getTable', 'icon' => 'loop', 'label' => 'Cycle Linen', 'match' => ['report-cycle-linen.*']],

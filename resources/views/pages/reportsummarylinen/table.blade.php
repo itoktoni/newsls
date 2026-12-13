@@ -1,0 +1,73 @@
+<x-layouts::app>
+    <x-breadcrumb :items="[['url' => '/dashboard', 'label' => 'Home'], ['url' => '', 'label' => moduleLabel()]]" />
+    <div class="content mt-4 lg:mt-0 space-y-4">
+
+        {{-- Form filter saja. Tampilkan -> buka halaman print + Export Excel. --}}
+        <form method="GET" action="{{ moduleRoute('getPrint') }}" target="_blank" id="filter-summary-linen">
+            <x-card :label="'Filter Summary Linen'" :icon="'filter_alt'">
+                @if(empty($hideRsFilter))
+                    <x-select name="rs_id" label="Rumah Sakit" col="6" :options="$rsOptions" :default="request('rs_id')" placeholder="-- Semua RS --" />
+                @else
+                    <input type="hidden" name="rs_id" value="{{ $lockedRsId }}">
+                @endif
+                <x-select name="jenis_id" label="Jenis Linen" col="6" :options="$jenisOptions" :default="request('jenis_id')" placeholder="-- Semua Jenis --" />
+            </x-card>
+            <p class="text-xs text-gray-500 mt-2">Ringkasan jumlah linen per jenis linen.</p>
+
+            {{-- Action bar standar bottom-fixed, hilang saat print --}}
+            <div class="no-print print:hidden">
+                <x-action :model="null" :action="['print']" :cancel="moduleRoute('getTable')">
+                    <x-slot:right>
+                        <button type="submit"
+                            class="inline-flex items-center justify-center gap-1 h-8 md:h-10 px-2.5 md:px-4 text-xs md:text-sm font-semibold rounded-lg bg-primary text-on-primary hover:bg-primary/90 shadow-sm transition-all active:scale-95 shrink-0">
+                            <span class="material-symbols-outlined text-base md:text-xl">print</span>
+                            <span class="hidden sm:inline">Tampilkan</span>
+                        </button>
+                        <button type="submit" formaction="{{ moduleRoute('getExportExcel') }}" formtarget="_self"
+                            class="inline-flex items-center justify-center gap-1 h-8 md:h-10 px-2.5 md:px-4 text-xs md:text-sm font-semibold rounded-lg bg-green-600 text-white hover:opacity-90 shadow-sm transition-all active:scale-95 shrink-0">
+                            <span class="material-symbols-outlined text-base md:text-xl">download</span>
+                            <span class="hidden sm:inline">Export Excel</span>
+                        </button>
+                    </x-slot:right>
+                </x-action>
+            </div>
+            <style>
+                @media print {
+                    .no-print { display: none !important; }
+                }
+            </style>
+        </form>
+
+    </div>
+
+    @if(!empty($hideRsFilter))
+    @else
+    @push('scripts')
+    <script>
+        // Dropdown dependen: jenis difilter mengikuti RS (pivot rs_dan_jenis).
+        (function () {
+            var jenisByRs = @json($jenisByRs ?? []);
+            var rsSel = document.querySelector('#filter-summary-linen select[name="rs_id"]');
+            var jenisSel = document.querySelector('#filter-summary-linen select[name="jenis_id"]');
+            if (!rsSel || !jenisSel) return;
+            var allJenis = Array.from(jenisSel.options).map(function (o) { return { v: o.value, t: o.text }; });
+            function apply() {
+                var ids = jenisByRs[String(rsSel.value)] || null;
+                var cur = jenisSel.value;
+                jenisSel.innerHTML = '';
+                allJenis.forEach(function (o) {
+                    if (!o.v || ids === null || ids.map(String).includes(String(o.v))) {
+                        var opt = document.createElement('option');
+                        opt.value = o.v; opt.textContent = o.t;
+                        jenisSel.appendChild(opt);
+                    }
+                });
+                jenisSel.value = cur;
+            }
+            rsSel.addEventListener('change', apply);
+            apply();
+        })();
+    </script>
+    @endpush
+    @endif
+</x-layouts::app>

@@ -29,6 +29,7 @@
         'report-opname-detail.getTable',
         'report-opname-summary.getTable',
         'report-opname-hilang.getTable',
+        'report-summary-linen.getTable',
     ];
     $rsHiddenRoutes = [
         'report-detail-retur.getTable',
