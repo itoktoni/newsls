@@ -571,7 +571,7 @@ class PackingDeliveryController extends Controller
     private function calculateReportDate(): array
     {
         $date = now();
-        $start = Carbon::createFromFormat('Y-m-d H:i', date('Y-m-d').' 13:00');
+        $start = Carbon::createFromFormat('Y-m-d H:i', date('Y-m-d').' 08:00');
         $end = Carbon::createFromFormat('Y-m-d H:i:s', date('Y-m-d').' 23:59:59');
         $reportDate = Carbon::now()->between($start, $end) ? Carbon::now()->addDay(1) : Carbon::now();
 
