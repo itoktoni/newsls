@@ -53,9 +53,11 @@ $badgeClass = fn (string $level) => match ($level) {
                                 <span class="text-on-surface">{{ $row['jenis_nama'] }}</span>
                                 <span class="flex items-center gap-2">
                                     <span class="font-semibold">{{ number_format($row['stok']) }}</span>
-                                    <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold {{ $badgeClass($row['level']) }}">
-                                        {{ $row['level'] === 'ok' ? 'Aman' : ($row['level'] === 'warn' ? 'Tipis' : 'Kosong') }}
-                                    </span>
+                                    @if ($row['level'] !== 'warn')
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold {{ $badgeClass($row['level']) }}">
+                                            {{ $row['level'] === 'ok' ? 'Aman' : 'Kosong' }}
+                                        </span>
+                                    @endif
                                 </span>
                             </li>
                         @endforeach
