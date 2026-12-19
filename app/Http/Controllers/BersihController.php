@@ -42,12 +42,15 @@ class BersihController extends Controller
         $stats = [
             'antrean_packing' => User::scopeRs(Outstanding::whereIn('outstanding_status_proses', ['SCAN', 'QC', 'REGISTER', 'GUDANG']), 'outstanding.outstanding_rs_scan')->count(),
             'siap_delivery' => User::scopeRs(Outstanding::where('outstanding_status_proses', 'PACKING'), 'outstanding.outstanding_rs_scan')->count(),
-            // Event "menjadi BERSIH hari ini" = baris tabel bersih yang dibuat hari ini
-            // (riwayat per-RFID). Jangan pakai status DetailLinen saat ini — linen yang
-            // sudah BERSIH lalu di-scan KOTOR lagi akan hilang dari hitungan padahal
-            // riwayat cetak tetap menampilkan barisnya.
+            // Samakan definisi dengan KPI Bersih dashboard admin: status
+            // BERSIH + bersih_report hari ini (tanggal laporan/delivery).
+            // Baris yang baru di-packing hari ini (tab Packing, dibuat dari
+            // bersih_created_at hari ini) report-nya masih null — baru
+            // terhitung di sini setelah delivery mengisi bersih_report.
             'bersih_hari_ini' => User::scopeRs(
-                DB::table('bersih')->whereDate('bersih_created_at', today()),
+                DB::table('bersih')
+                    ->where('bersih.bersih_status', 'BERSIH')
+                    ->whereDate('bersih.bersih_report', today()),
                 'bersih.bersih_id_rs'
             )->count(),
         ];

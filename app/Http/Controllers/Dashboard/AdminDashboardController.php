@@ -38,7 +38,7 @@ class AdminDashboardController extends Controller
         $rsId = $request->integer('rs_id') ?: null;
         $rsOptions = Rs::orderBy('rs_nama')->pluck('rs_nama', 'rs_id')->all();
 
-        $payload = DashboardCache::remember($scope, 'admin:stats:v4:rs-'.($rsId ?? 'all'), function () use ($rsId) {
+        $payload = DashboardCache::remember($scope, 'admin:stats:v7:rs-'.($rsId ?? 'all'), function () use ($rsId) {
             $gudangId = Warehouse::utamaId();
 
             // Kotor = baris transaksi KOTOR hari ini (sama dengan sumber
@@ -52,7 +52,6 @@ class AdminDashboardController extends Controller
                 ->whereDate('bersih.bersih_report', today());
             $registerBase = DetailLinen::query()->where('detail_status_linen', LinenStatusEnum::REGISTER);
             $outstandingBase = Outstanding::query();
-            $sebaranBase = DetailLinen::query()->where('detail_status_linen', LinenStatusEnum::BERSIH);
             $totalRegisterBase = $rsId
                 ? \App\Models\ConfigLinen::where('rs_id', $rsId)
                 : DetailLinen::query();
@@ -65,7 +64,6 @@ class AdminDashboardController extends Controller
                 $bersihBase->where('bersih.bersih_id_rs', $rsId);
                 $registerBase->where('detail_linen.detail_id_rs', $rsId);
                 $outstandingBase->where('outstanding.outstanding_rs_scan', $rsId);
-                $sebaranBase->where('detail_linen.detail_id_rs', $rsId);
             }
 
             $kpi = [
@@ -84,11 +82,17 @@ class AdminDashboardController extends Controller
                 'bersih_kg' => DashboardCache::sumBeratBersih($bersihBase),
             ];
 
-            $sebaran = $sebaranBase
-                ->join('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
-                ->selectRaw('detail_linen.detail_id_jenis as jenis_id, jenis_linen.jenis_nama, COUNT(*) as stok')
+            // Sebaran = breakdown KPI Bersih hari ini per jenis (sumber sama
+            // dengan $bersihBase), terbesar dulu — total semua baris sama
+            // dengan KPI Bersih. RFID tanpa detail/jenis tetap terhitung
+            // sebagai "Tanpa Jenis" (pola sama Dashboard Laundry).
+            $sebaran = (clone $bersihBase)
+                ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'bersih.bersih_rfid')
+                ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
+                ->selectRaw('detail_linen.detail_id_jenis as jenis_id, COALESCE(jenis_linen.jenis_nama, ?) as jenis_nama, COUNT(*) as stok', ['Tanpa Jenis'])
                 ->groupBy('detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
-                ->orderBy('stok')
+                ->orderByDesc('stok')
+                ->orderBy('jenis_nama')
                 ->limit((int) config('dashboard.top_ruangan', 12))
                 ->get()
                 ->map(fn ($row) => [
@@ -100,17 +104,28 @@ class AdminDashboardController extends Controller
                 ])
                 ->all();
 
-            $health = [
+            // Kartu Detail Linen ikut filter RS: tanpa filter = hitung master,
+            // terfilter = 1 RS terpilih + jenis/ruangan distinct yang benar-benar
+            // dipakai linen RS itu (sama dengan Dashboard RS) — bukan pivot
+            // rs_dan_jenis/rs_dan_ruangan yang terisi semua jenis untuk tiap RS.
+            $health = $rsId ? [
+                'rs' => Rs::where('rs_id', $rsId)->count(),
+                'jenis_linen' => DetailLinen::query()->where('detail_linen.detail_id_rs', $rsId)->distinct()->count('detail_linen.detail_id_jenis'),
+                'ruangan' => DetailLinen::query()->where('detail_linen.detail_id_rs', $rsId)->distinct()->count('detail_linen.detail_id_ruangan'),
+            ] : [
                 'rs' => Rs::count(),
                 'jenis_linen' => JenisLinen::count(),
                 'ruangan' => Ruangan::count(),
             ];
 
+            $opnameBase = Opname::query()
+                ->when($rsId, fn ($q) => $q->where('opname.opname_id_rs', $rsId));
+
             $opname = [
-                'total' => Opname::count(),
-                'selesai' => Opname::whereNotNull('opname_capture')->count(),
-                'proses' => Opname::whereNull('opname_capture')->count(),
-                'hilang_warehouse' => Opname::query()
+                'total' => (clone $opnameBase)->count(),
+                'selesai' => (clone $opnameBase)->whereNotNull('opname_capture')->count(),
+                'proses' => (clone $opnameBase)->whereNull('opname_capture')->count(),
+                'hilang_warehouse' => (clone $opnameBase)
                     ->whereHas('hasDetail', fn ($q) => $q->where('opname_detail_ketemu', 0))
                     ->count(),
             ];
@@ -130,8 +145,8 @@ class AdminDashboardController extends Controller
             'health' => $payload['health'],
             'opname' => $payload['opname'],
             'recentUsers' => collect($payload['recentUsers']),
-            'userChart' => $chart->kotorVsBersih((int) config('dashboard.chart_days', 7)),
-            'notifChart' => $chart->statusLinenDonut(),
+            'userChart' => $chart->kotorVsBersihRs($rsId, (int) config('dashboard.chart_days', 7)),
+            'notifChart' => $chart->statusLinenDonutRs($rsId),
         ]);
     }
 }

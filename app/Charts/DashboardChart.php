@@ -3,8 +3,10 @@
 namespace App\Charts;
 
 use App\Models\DetailLinen;
+use App\Models\Outstanding;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Support\DashboardCache;
 use ArielMejiaDev\LarapexCharts\LarapexChart;
 use Carbon\Carbon;
@@ -142,7 +144,12 @@ class DashboardChart
     }
 
     /**
-     * Distribusi status linen (Register / Kotor / Bersih) — donut global.
+     * Donut Status Linen — tiap slice mengikuti angka KPI dashboard admin:
+     * Register = stok detail REGISTER, Kotor = transaksi KOTOR hari ini,
+     * Gudang = outstanding GUDANG gudang utama, Bersih = tabel bersih
+     * hari ini. (Sebelumnya Bersih/Kotor diambil dari stok posisi
+     * detail_linen sehingga hover Bersih menunjukkan ±89rb — tidak sama
+     * dengan KPI Bersih hari ini di kartu atasnya.)
      */
     public function statusLinenDonut(): LarapexChart
     {
@@ -150,23 +157,76 @@ class DashboardChart
 
         return (new LarapexChart)->donutChart()
             ->setTitle('Status Linen')
-            ->setSubtitle('Register / Kotor / Bersih')
+            ->setSubtitle('Register / Kotor / Gudang / Bersih')
             ->addData($data)
-            ->setLabels(['Register', 'Kotor', 'Bersih'])
-            ->setColors(['#3755c3', '#d97706', '#16a34a']);
+            ->setLabels(['Register', 'Kotor', 'Gudang', 'Bersih'])
+            ->setColors(['#3755c3', '#d97706', '#7c3aed', '#16a34a']);
     }
 
     /**
-     * @return array{0: int, 1: int, 2: int} [register, kotor, bersih]
+     * @return array{0: int, 1: int, 2: int, 3: int} [register, kotor, gudang, bersih]
      */
     public function statusLinenDonutData(): array
     {
-        return DashboardCache::remember('global', 'chart:statusLinenDonut', function () {
+        return DashboardCache::remember('global', 'chart:statusLinenDonut2', function () {
             return [
                 DetailLinen::where('detail_status_linen', 'REGISTER')->count(),
-                DetailLinen::whereIn('detail_status_linen', ['KOTOR', 'GUDANG'])->count(),
-                DetailLinen::where('detail_status_linen', 'BERSIH')->count(),
+                Transaksi::where('transaksi_status', 'KOTOR')->whereDate('transaksi_created_at', today())->count(),
+                Outstanding::where('outstanding_status_proses', 'GUDANG')
+                    ->where('outstanding_id_warehouse', Warehouse::utamaId())->count(),
+                DB::table('bersih')->where('bersih_status', 'BERSIH')->whereDate('bersih_report', today())->count(),
             ];
+        });
+    }
+
+    /**
+     * Daftar slice di atas untuk satu RS terpilih (null = semua RS milik
+     * user) — versi filter-RS dari statusLinenDonut() untuk dashboard admin.
+     */
+    public function statusLinenDonutRs(?int $rsId = null): LarapexChart
+    {
+        $data = $this->statusLinenDonutRsData($rsId);
+
+        return (new LarapexChart)->donutChart()
+            ->setTitle('Status Linen')
+            ->setSubtitle('Register / Kotor / Gudang / Bersih')
+            ->addData($data)
+            ->setLabels(['Register', 'Kotor', 'Gudang', 'Bersih'])
+            ->setColors(['#3755c3', '#d97706', '#7c3aed', '#16a34a']);
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int, 3: int} [register, kotor, gudang, bersih]
+     */
+    public function statusLinenDonutRsData(?int $rsId = null): array
+    {
+        $segment = 'chart:statusLinenDonutRs2:rs:'.($rsId ?? 'all');
+
+        return DashboardCache::remember(DashboardCache::userScope(), $segment, function () use ($rsId) {
+            $register = User::applyRsFilter(
+                DetailLinen::query()->where('detail_status_linen', 'REGISTER'),
+                'detail_linen.detail_id_rs',
+                $rsId
+            )->count();
+            $kotor = User::applyRsFilter(
+                Transaksi::query()->where('transaksi_status', 'KOTOR')->whereDate('transaksi_created_at', today()),
+                ['transaksi.transaksi_rs_ori', 'transaksi.transaksi_rs_scan'],
+                $rsId
+            )->count();
+            $gudang = User::applyRsFilter(
+                Outstanding::query()
+                    ->where('outstanding_status_proses', 'GUDANG')
+                    ->where('outstanding_id_warehouse', Warehouse::utamaId()),
+                'outstanding.outstanding_rs_scan',
+                $rsId
+            )->count();
+            $bersih = User::applyRsFilter(
+                DB::table('bersih')->where('bersih_status', 'BERSIH')->whereDate('bersih_report', today()),
+                'bersih.bersih_id_rs',
+                $rsId
+            )->count();
+
+            return [$register, $kotor, $gudang, $bersih];
         });
     }
 }

@@ -8,11 +8,6 @@
 /** @var \ArielMejiaDev\LarapexCharts\LarapexChart $userChart */
 /** @var \ArielMejiaDev\LarapexCharts\LarapexChart $notifChart */
 /** @var string $title */
-$badgeClass = fn (string $level) => match ($level) {
-    'ok' => 'bg-green-100 text-green-800',
-    'warn' => 'bg-amber-100 text-amber-800',
-    default => 'bg-red-100 text-red-800',
-};
 ?>
 
 <x-layouts::app :title="$title">
@@ -43,7 +38,7 @@ $badgeClass = fn (string $level) => match ($level) {
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <x-card label="Sebaran per Jenis Linen (Bersih)" icon="grid_view" :noGrid="true">
+            <x-card label="Sebaran per Jenis Linen (Bersih Hari Ini)" icon="grid_view" :noGrid="true">
                 @if ($sebaran->isEmpty())
                     <p class="text-sm text-on-surface-variant py-4">Belum ada linen bersih tercatat.</p>
                 @else
@@ -51,14 +46,7 @@ $badgeClass = fn (string $level) => match ($level) {
                         @foreach ($sebaran as $row)
                             <li class="flex items-center justify-between text-sm border-b border-outline-variant/50 pb-1.5">
                                 <span class="text-on-surface">{{ $row['jenis_nama'] }}</span>
-                                <span class="flex items-center gap-2">
-                                    <span class="font-semibold">{{ number_format($row['stok']) }}</span>
-                                    @if ($row['level'] !== 'warn')
-                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold {{ $badgeClass($row['level']) }}">
-                                            {{ $row['level'] === 'ok' ? 'Aman' : 'Kosong' }}
-                                        </span>
-                                    @endif
-                                </span>
+                                <span class="font-semibold">{{ number_format($row['stok']) }}</span>
                             </li>
                         @endforeach
                     </ul>

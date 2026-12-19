@@ -21,7 +21,7 @@ $asalBadge = fn ($v) => match ($v) {
             <x-card :label="'Antrean Packing'" :noGrid="true">
                 <div class="text-center py-2">
                     <p class="text-3xl font-bold text-amber-600">{{ $stats['antrean_packing'] ?? 0 }}</p>
-                    <p class="text-xs text-on-surface-variant mt-1">RFID di laundry (SCAN/QC) menunggu packing</p>
+                    <p class="text-xs text-on-surface-variant mt-1">RFID di laundry (SCAN/QC/REGISTER/GUDANG) menunggu packing</p>
                 </div>
             </x-card>
             <x-card :label="'Siap Delivery'" :noGrid="true">

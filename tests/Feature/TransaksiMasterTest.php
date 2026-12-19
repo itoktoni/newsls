@@ -113,7 +113,20 @@ it('web transaksi master list dan show', function () {
         'master_created_by' => $this->admin->id, 'master_created_at' => now(), 'master_updated_at' => now(),
     ]);
 
-    $this->actingAs($this->admin)->get('/transaksi/table')->assertOk()->assertSee($key);
+    // Label filter = "Kode Transaksi" (bukan turunan nama kolom "Master Kode").
+    $this->actingAs($this->admin)->get('/transaksi/table')
+        ->assertOk()
+        ->assertSee($key)
+        ->assertSee('>Kode Transaksi</option>', false)
+        ->assertSee('>Status Transaksi</option>', false)
+        ->assertDontSee('Master Kode')
+        ->assertDontSee('Master Status');
+
+    // Filter berdasarkan kolom master_kode tetap bekerja seperti URL lama.
+    $this->actingAs($this->admin)
+        ->get('/transaksi/table?'.http_build_query(['filters' => ['master_kode' => ['$contains' => substr($key, 0, 6)]]]))
+        ->assertOk()
+        ->assertSee($key);
 
     $master = TransaksiMaster::where('master_kode', $key)->first();
     $this->actingAs($this->admin)->get("/transaksi/show/{$master->master_id}")->assertOk()->assertSee($key);

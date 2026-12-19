@@ -28,7 +28,10 @@ class TransaksiMaster extends BaseModel
         'master_updated_at',
     ];
 
-    public static $filterColumns = ['master_kode', 'master_status'];
+    public static $filterColumns = [
+        'master_kode' => 'Kode Transaksi',
+        'master_status' => 'Status Transaksi',
+    ];
 
     public static $sortColumns = ['master_kode', 'master_status', 'master_tanggal', 'master_created_at'];
 
