@@ -152,6 +152,7 @@ Body: rs_id, status_transaksi (KOTOR/BERSIH->KOTOR)
 GET /api/packing/{code} | /api/delivery/{code} -> Notes::data([DetailLinen...]) untuk reprint
 GET /api/list/packing/{rsid} | /api/list/delivery/{rsid}[?tgl=] -> Notes::data([{cetak_code}])
 GET /api/total/delivery/{rsid}/{status} -> Notes::data({total,view_total}) dari Outstanding PACKING
+GET /api/total/packing/{rsid} -> Notes::data({total,view_total}) dari baris bersih terbuka per RS (barcode terisi, delivery kosong)
 GET /api/total/outstanding/{rsid}/{ruangan}/{jenis}/{transaksi} -> Notes::data({view_total,...})
 GET /api/total/bersih/{rsid}/{ruangan}/{jenis}/{transaksi} -> Notes::data({view_total}) dari DetailLinen
 ```

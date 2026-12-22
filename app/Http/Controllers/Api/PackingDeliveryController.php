@@ -851,6 +851,28 @@ class PackingDeliveryController extends Controller
         return Notes::data(['total' => $count, 'view_total' => $count, 'view_rs_id' => (int) $rsid, 'view_ruangan_id' => (int) $ruangan, 'view_status' => $status]);
     }
 
+    /**
+     * Total linen yang SUDAH di-packing untuk RS ini, dari tabel bersih:
+     * bersih_barcode terisi (sudah packing) DAN bersih_delivery masih
+     * kosong (belum di-DO). Hanya filter RS — ruangan/status tidak
+     * berpengaruh. Beda dari totalSisaDelivery yang menghitung
+     * outstanding PACKING — sumber packing otoritatif desktop adalah
+     * baris bersih terbuka (lihat assertNoOpenBersih / HapusPacking).
+     */
+    public function totalPacking($rsid)
+    {
+        $count = DB::table('bersih')
+            ->where('bersih_id_rs', $rsid)
+            ->whereNotNull('bersih_barcode')
+            ->where('bersih_barcode', '!=', '')
+            ->where(function ($q) {
+                $q->whereNull('bersih_delivery')->orWhere('bersih_delivery', '');
+            })
+            ->count();
+
+        return Notes::data(['total' => $count, 'view_total' => $count, 'view_rs_id' => (int) $rsid]);
+    }
+
     public function totalOutstanding($rsid, $ruangan, $jenis, $transaksi)
     {
         if ($transaksi === TransactionType::BERSIH) {

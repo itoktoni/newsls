@@ -102,6 +102,8 @@ it('step3 packing per ruangan, pengiriman bersih, cek report bersih vs kotor dan
     $initialCetak1 = DB::table('cetak')->where('cetak_type', 1)->count();
     $initialCetak2 = DB::table('cetak')->where('cetak_type', 2)->count();
     $bersihMaxId = (int) (DB::table('bersih')->max('bersih_id') ?? 0);
+    // Baseline total packing terbuka per RS (tabel bersih) sebelum packing sesi ini
+    $packingBaseline = (int) ($this->withToken($this->token)->getJson("/api/total/packing/{$this->rs->rs_id}")->json('data.view_total') ?? 0);
     // 1) Packing per ruangan — ruangan A dulu (2 RFID), lalu ruangan B (1 RFID)
     // Sesuai PackingDeliveryController: packing butuh status_transaksi + ruangan_id
     $this->withToken($this->token)->postJson('/api/packing', [
@@ -120,6 +122,8 @@ it('step3 packing per ruangan, pengiriman bersih, cek report bersih vs kotor dan
     // packing sudah menulis riwayat bersih (+N per RFID, parity andalan) dan belum dikirim
     expect(DB::table('bersih')->where('bersih_id', '>', $bersihMaxId)->count())->toBe(count($this->allRfids));
     expect(DB::table('bersih')->where('bersih_id', '>', $bersihMaxId)->whereNull('bersih_delivery')->count())->toBe(count($this->allRfids));
+    // total/packing per RS naik sejumlah yang baru di-packing (ruangan A+B sekaligus)
+    $this->withToken($this->token)->getJson("/api/total/packing/{$this->rs->rs_id}")->assertOk()->assertJsonPath('data.view_total', $packingBaseline + count($this->allRfids));
 
     // Reprint packing per code = baris laporan per ruangan (1 baris per grup jenis#ruangan),
     // dengan total = jumlah RFID grup itu.
@@ -177,6 +181,7 @@ it('step3 packing per ruangan, pengiriman bersih, cek report bersih vs kotor dan
 
     // Totals via API (PackingDeliveryController totals)
     $this->withToken($this->token)->getJson("/api/total/delivery/{$this->rs->rs_id}/KOTOR")->assertOk()->assertJsonPath('data.total', 0); // sudah delivery, tidak ada PACKING sisa
+    $this->withToken($this->token)->getJson("/api/total/packing/{$this->rs->rs_id}")->assertOk()->assertJsonPath('data.view_total', $packingBaseline); // semua sudah di-DO → packing terbuka kembali ke baseline
     $this->withToken($this->token)->getJson("/api/total/bersih/{$this->rs->rs_id}/{$this->ruanganA->ruangan_id}/{$this->jenis->jenis_id}/KOTOR")->assertOk()->assertJsonPath('data.view_total', count($this->rfidsA));
     $this->withToken($this->token)->getJson("/api/total/bersih/{$this->rs->rs_id}/{$this->ruanganB->ruangan_id}/{$this->jenis->jenis_id}/KOTOR")->assertOk()->assertJsonPath('data.view_total', count($this->rfidsB));
 
