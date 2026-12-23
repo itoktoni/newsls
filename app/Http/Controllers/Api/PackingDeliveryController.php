@@ -855,8 +855,15 @@ class PackingDeliveryController extends Controller
      * Total linen yang sudah di-packing untuk RS ini dan siap di-DO,
      * dari baris bersih terbuka: bersih_barcode terisi (sudah packing)
      * DAN bersih_delivery masih kosong (belum di-DO). SEMUA tanggal —
-     * tanpa filter bersih_created_at. Hanya filter RS —
-     * ruangan/status tidak berpengaruh.
+     * tanpa filter bersih_created_at. Filter RS + status (opsional):
+     * GET total/packing/{rsid}/{status?} — status boleh juga lewat
+     * query ?status=. Tanpa status = semua status (perilaku lama,
+     * kompatibel desktop lama). Ruangan tidak berpengaruh.
+     *
+     * Nilai status mengikuti dropdown desktop (BERSIH/REJECT/REWASH/
+     * REGISTER) yang sama dengan bersih_status hasil packing
+     * (bersihStatus(): KOTOR→BERSIH, REJECT→REJECT, dst). Alias yang
+     * diterima: KOTOR→BERSIH, RETUR→REJECT.
      *
      * Angka ini hanya sama dengan laporan packing (outstanding
      * PACKING) bila tidak ada baris bersih yatim: baris bersih terbuka
@@ -867,8 +874,18 @@ class PackingDeliveryController extends Controller
      * dan dicegah lewat Hapus Packing (HapusPackingController
      * menghapus baris bersih terbuka + outstanding kembali ke GUDANG).
      */
-    public function totalPacking($rsid)
+    public function totalPacking($rsid, $status = null)
     {
+        $status = $status ?? request('status');
+        $bersihStatus = null;
+        if (is_string($status) && trim($status) !== '') {
+            $bersihStatus = match (strtoupper(trim($status))) {
+                'KOTOR' => 'BERSIH',
+                'RETUR' => 'REJECT',
+                default => strtoupper(trim($status)),
+            };
+        }
+
         $count = DB::table('bersih')
             ->where('bersih_id_rs', $rsid)
             ->whereNotNull('bersih_barcode')
@@ -876,9 +893,10 @@ class PackingDeliveryController extends Controller
             ->where(function ($q) {
                 $q->whereNull('bersih_delivery')->orWhere('bersih_delivery', '');
             })
+            ->when($bersihStatus !== null, fn ($q) => $q->where('bersih_status', $bersihStatus))
             ->count();
 
-        return Notes::data(['total' => $count, 'view_total' => $count, 'view_rs_id' => (int) $rsid]);
+        return Notes::data(['total' => $count, 'view_total' => $count, 'view_rs_id' => (int) $rsid, 'view_status' => $bersihStatus]);
     }
 
     public function totalOutstanding($rsid, $ruangan, $jenis, $transaksi)
