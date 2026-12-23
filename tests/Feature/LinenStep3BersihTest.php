@@ -102,7 +102,7 @@ it('step3 packing per ruangan, pengiriman bersih, cek report bersih vs kotor dan
     $initialCetak1 = DB::table('cetak')->where('cetak_type', 1)->count();
     $initialCetak2 = DB::table('cetak')->where('cetak_type', 2)->count();
     $bersihMaxId = (int) (DB::table('bersih')->max('bersih_id') ?? 0);
-    // Baseline total packing terbuka per RS (tabel bersih) sebelum packing sesi ini
+    // Baseline total bersih terbuka per RS (semua tanggal) sebelum packing sesi ini
     $packingBaseline = (int) ($this->withToken($this->token)->getJson("/api/total/packing/{$this->rs->rs_id}")->json('data.view_total') ?? 0);
     // 1) Packing per ruangan — ruangan A dulu (2 RFID), lalu ruangan B (1 RFID)
     // Sesuai PackingDeliveryController: packing butuh status_transaksi + ruangan_id

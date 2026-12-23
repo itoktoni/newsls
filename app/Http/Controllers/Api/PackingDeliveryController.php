@@ -852,12 +852,20 @@ class PackingDeliveryController extends Controller
     }
 
     /**
-     * Total linen yang SUDAH di-packing untuk RS ini, dari tabel bersih:
-     * bersih_barcode terisi (sudah packing) DAN bersih_delivery masih
-     * kosong (belum di-DO). Hanya filter RS — ruangan/status tidak
-     * berpengaruh. Beda dari totalSisaDelivery yang menghitung
-     * outstanding PACKING — sumber packing otoritatif desktop adalah
-     * baris bersih terbuka (lihat assertNoOpenBersih / HapusPacking).
+     * Total linen yang sudah di-packing untuk RS ini dan siap di-DO,
+     * dari baris bersih terbuka: bersih_barcode terisi (sudah packing)
+     * DAN bersih_delivery masih kosong (belum di-DO). SEMUA tanggal —
+     * tanpa filter bersih_created_at. Hanya filter RS —
+     * ruangan/status tidak berpengaruh.
+     *
+     * Angka ini hanya sama dengan laporan packing (outstanding
+     * PACKING) bila tidak ada baris bersih yatim: baris bersih terbuka
+     * yang RFID-nya sudah tidak ada di outstanding PACKING RS ini
+     * (outstanding balik ke SCAN/GUDANG, mis. RFID ter-scan kotor saat
+     * masih packing). Baris yatim seperti itu dibersihkan dari data
+     * (backup per RS: bersih_backup_hapus_20261223_rs{81,83,84,85})
+     * dan dicegah lewat Hapus Packing (HapusPackingController
+     * menghapus baris bersih terbuka + outstanding kembali ke GUDANG).
      */
     public function totalPacking($rsid)
     {
