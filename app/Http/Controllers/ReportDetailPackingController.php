@@ -51,6 +51,7 @@ class ReportDetailPackingController extends Controller
             'rs' => $rs,
             'start' => $validated['start'] ?? null,
             'end' => $validated['end'] ?? null,
+            'status' => $validated['status'] ?? null,
         ]));
     }
 
@@ -68,6 +69,9 @@ class ReportDetailPackingController extends Controller
         $logoAbs = $logoUrl ? url($logoUrl) : null;
         $periode = (formatDate($validated['start'] ?? null) ?? '-')
             .' - '.(formatDate($validated['end'] ?? null) ?? '-');
+        if (! empty($validated['status'])) {
+            $periode .= ' | Status : '.(TransactionType::getDescription(strtoupper($validated['status'])) ?: strtoupper($validated['status']));
+        }
 
         $filename = 'detail-packing-'.now()->format('Ymd-His').'.xls';
 
@@ -116,7 +120,15 @@ class ReportDetailPackingController extends Controller
 
     protected function share($data = [])
     {
-        return array_merge(['rsOptions' => \App\Models\User::rsOptions()], $data);
+        return array_merge([
+            'rsOptions' => \App\Models\User::rsOptions(),
+            // Status dropdown mengikuti desktop Delivery (BERSIH = data
+            // KOTOR di outstanding, lihat normalizeStatus()).
+            'statusOptions' => TransactionType::getOptions([
+                TransactionType::BERSIH, TransactionType::REJECT,
+                TransactionType::REWASH, TransactionType::REGISTER,
+            ]),
+        ], $data);
     }
 
     private function validatePacking(Request $request): array
@@ -125,7 +137,22 @@ class ReportDetailPackingController extends Controller
             'rs_id' => 'nullable|integer|exists:rs,rs_id',
             'start' => 'nullable|date',
             'end' => 'nullable|date|after_or_equal:start',
+            'status' => 'nullable|string|in:BERSIH,KOTOR,REJECT,RETUR,REWASH,REGISTER',
         ]);
+    }
+
+    /**
+     * Status dropdown (label desktop) → nilai outstanding_status_transaksi:
+     * BERSIH artinya "mau ngirim bersih" sehingga datanya KOTOR;
+     * RETUR adalah alias REJECT. Nilai lain apa adanya.
+     */
+    private function normalizeStatus(string $status): string
+    {
+        return match (strtoupper(trim($status))) {
+            'BERSIH' => 'KOTOR',
+            'RETUR' => 'REJECT',
+            default => strtoupper(trim($status)),
+        };
     }
 
     private function packingBaseQuery(array $filter)
@@ -141,6 +168,7 @@ class ReportDetailPackingController extends Controller
             ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', $filter['rs_id']))
             ->when(! empty($filter['start']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '>=', $filter['start']))
             ->when(! empty($filter['end']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '<=', $filter['end']))
+            ->when(! empty($filter['status']), fn ($q) => $q->where('outstanding.outstanding_status_transaksi', $this->normalizeStatus($filter['status'])))
             ->select([
                 'outstanding.outstanding_rfid',
                 'outstanding.outstanding_created_at',

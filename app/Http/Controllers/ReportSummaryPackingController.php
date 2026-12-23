@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Concerns\ControllerTrait;
+use App\Enums\TransactionType;
 use App\Http\Requests\GeneralRequest;
 use App\Models\Rs;
 use App\Models\WebsiteSetting;
@@ -41,6 +42,7 @@ class ReportSummaryPackingController extends Controller
             'rs' => $rs,
             'start' => $validated['start'] ?? null,
             'end' => $validated['end'] ?? null,
+            'status' => $validated['status'] ?? null,
         ]));
     }
 
@@ -59,6 +61,9 @@ class ReportSummaryPackingController extends Controller
         $logoAbs = $logoUrl ? url($logoUrl) : null;
         $periode = (formatDate($validated['start'] ?? null) ?? '-')
             .' - '.(formatDate($validated['end'] ?? null) ?? '-');
+        if (! empty($validated['status'])) {
+            $periode .= ' | Status : '.(TransactionType::getDescription(strtoupper($validated['status'])) ?: strtoupper($validated['status']));
+        }
 
         $filename = 'summary-packing-'.now()->format('Ymd-His').'.xls';
 
@@ -95,7 +100,15 @@ class ReportSummaryPackingController extends Controller
 
     protected function share($data = [])
     {
-        return array_merge(['rsOptions' => \App\Models\User::rsOptions()], $data);
+        return array_merge([
+            'rsOptions' => \App\Models\User::rsOptions(),
+            // Status dropdown mengikuti desktop Delivery (BERSIH = data
+            // KOTOR di outstanding, lihat normalizeStatus()).
+            'statusOptions' => TransactionType::getOptions([
+                TransactionType::BERSIH, TransactionType::REJECT,
+                TransactionType::REWASH, TransactionType::REGISTER,
+            ]),
+        ], $data);
     }
 
     private function validateSummary(Request $request): array
@@ -104,7 +117,22 @@ class ReportSummaryPackingController extends Controller
             'rs_id' => 'nullable|integer|exists:rs,rs_id',
             'start' => 'nullable|date',
             'end' => 'nullable|date|after_or_equal:start',
+            'status' => 'nullable|string|in:BERSIH,KOTOR,REJECT,RETUR,REWASH,REGISTER',
         ]);
+    }
+
+    /**
+     * Status dropdown (label desktop) → nilai outstanding_status_transaksi:
+     * BERSIH artinya "mau ngirim bersih" sehingga datanya KOTOR;
+     * RETUR adalah alias REJECT. Nilai lain apa adanya.
+     */
+    private function normalizeStatus(string $status): string
+    {
+        return match (strtoupper(trim($status))) {
+            'BERSIH' => 'KOTOR',
+            'RETUR' => 'REJECT',
+            default => strtoupper(trim($status)),
+        };
     }
 
     private function summaryQuery(array $filter)
@@ -119,6 +147,7 @@ class ReportSummaryPackingController extends Controller
             ->when(! empty($filter['rs_id']), fn ($q) => $q->where('outstanding.outstanding_rs_scan', $filter['rs_id']))
             ->when(! empty($filter['start']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '>=', $filter['start']))
             ->when(! empty($filter['end']), fn ($q) => $q->whereDate('outstanding.outstanding_updated_at', '<=', $filter['end']))
+            ->when(! empty($filter['status']), fn ($q) => $q->where('outstanding.outstanding_status_transaksi', $this->normalizeStatus($filter['status'])))
             ->groupBy('outstanding.outstanding_rs_scan', 'rs.rs_nama', 'detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
             ->orderBy('rs.rs_nama')
             ->orderBy('jenis_linen.jenis_nama')

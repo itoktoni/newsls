@@ -31,7 +31,7 @@
         <td style="vertical-align:middle;">
             <h3><b>DETAIL PACKING</b></h3>
             <h3>RUMAH SAKIT : {{ $rs->rs_nama ?? 'Semua Rumah Sakit' }}</h3>
-            <h3>Periode Packing : {{ formatDate($start) ?? '-' }} - {{ formatDate($end) ?? '-' }}</h3>
+            <h3>Periode Packing : {{ formatDate($start) ?? '-' }} - {{ formatDate($end) ?? '-' }}@if(!empty($status)) | Status : {{ \App\Enums\TransactionType::getDescription(strtoupper($status)) ?: strtoupper($status) }}@endif</h3>
         </td>
         <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
             @if($logoUrl)

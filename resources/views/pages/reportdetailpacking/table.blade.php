@@ -6,6 +6,7 @@
         <form method="GET" action="{{ moduleRoute('getPrint') }}" target="_blank">
             <x-card :label="'Filter Detail Packing'" :icon="'filter_alt'">
                 <x-select name="rs_id" label="Rumah Sakit" col="4" :options="$rsOptions" :default="request('rs_id')" placeholder="-- Semua RS --" />
+                <x-select name="status" label="Status" col="4" :options="$statusOptions" :default="request('status')" placeholder="-- Semua Status --" />
                 <div class="col-span-12 md:col-span-4">
                     <label class="font-body-sm text-body-sm font-bold text-on-surface-variant block mb-1">Tgl Packing Awal</label>
                     <input type="date" name="start" value="{{ request('start') }}"
