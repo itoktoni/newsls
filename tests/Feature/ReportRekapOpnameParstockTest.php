@@ -15,6 +15,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
     expect(DB::connection()->getDatabaseName())->toBe('test_bka');
@@ -282,4 +283,31 @@ it('report memakai snapshot stock awal bukan parstock live', function () {
         ->toContain($this->jenisC->jenis_nama)
         ->not->toContain('<td class="num">555</td>')
         ->not->toContain($jenisE->jenis_nama);
+});
+
+/**
+ * DB produksi yang belum migrate: tabel snapshot tidak ada -> report
+ * tidak 500, Stock Awal jatuh ke parstock live rs_dan_jenis.
+ */
+it('report tetap jalan dari parstock live bila tabel snapshot belum ada', function () {
+    rekapDetail($this, 'REKAPNS-'.$this->uniq, $this->jenisA, '2026-12-26 08:00:00', 1);
+
+    expect(Schema::hasTable('opname_stock_awal'))->toBeTrue();
+
+    try {
+        Schema::dropIfExists('opname_stock_awal');
+
+        // Persis URL produksi bermasalah: opname_id + jenis_id kosong.
+        $html = rekapPrintHtml($this, ['jenis_id' => '']);
+
+        expect($html)->toContain('<td class="num">31</td>');
+    } finally {
+        // migrate tidak menolong (sudah tercatat) — jalankan up() langsung.
+        if (! Schema::hasTable('opname_stock_awal')) {
+            $migration = require database_path('migrations/2026_12_27_000001_create_opname_stock_awal_table.php');
+            $migration->up();
+        }
+    }
+
+    expect(Schema::hasTable('opname_stock_awal'))->toBeTrue();
 });

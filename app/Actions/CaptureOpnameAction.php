@@ -7,6 +7,7 @@ use App\Models\OpnameDetail;
 use App\Support\DashboardCache;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Lorisleiva\Actions\Concerns\AsAction;
 
 class CaptureOpnameAction
@@ -142,7 +143,9 @@ class CaptureOpnameAction
      */
     private function snapshotStockAwal(Opname $opname): void
     {
-        if (empty($opname->opname_id_rs)) {
+        // DB yang belum migrate: lewati snapshot (report jatuh ke
+        // parstock live), capture tetap jalan.
+        if (empty($opname->opname_id_rs) || ! Schema::hasTable('opname_stock_awal')) {
             return;
         }
 

@@ -8,6 +8,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Data + share standar untuk semua Report Opname.
@@ -93,7 +94,9 @@ trait BuildsOpnameReports
         }
 
         $hasSnapshot = false;
-        if ($opname !== null) {
+        // DB yang belum migrate (belum ada tabel snapshot) -> fallback
+        // parstock live di bawah, bukan error 500.
+        if ($opname !== null && Schema::hasTable('opname_stock_awal')) {
             $snapshot = DB::table('opname_stock_awal')
                 ->join('jenis_linen', 'jenis_linen.jenis_id', '=', 'opname_stock_awal.opname_stock_awal_id_jenis')
                 ->where('opname_stock_awal.opname_stock_awal_id_opname', (int) $opname->opname_id)
