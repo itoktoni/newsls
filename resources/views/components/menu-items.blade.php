@@ -27,8 +27,8 @@
         'report-summary-pengiriman-linen-baru.getTable',
         'report-rekap-opname.getTable',
         'report-opname-detail.getTable',
-        'report-opname-summary.getTable',
-        'report-opname-hilang.getTable',
+        // 'report-opname-summary.getTable',
+        // 'report-opname-hilang.getTable',
         'report-summary-linen.getTable',
         'report-dropstock-bersih.getTable',
     ];

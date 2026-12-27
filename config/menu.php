@@ -121,9 +121,9 @@ return [
             'items' => [
                 ['route' => 'report-rekap-opname.getTable', 'icon' => 'fact_check', 'label' => 'Rekap Opname', 'match' => ['report-rekap-opname.*']],
                 ['route' => 'report-opname-detail.getTable', 'icon' => 'list_alt', 'label' => 'Detail Opname', 'match' => ['report-opname-detail.*']],
-                ['route' => 'report-opname-summary.getTable', 'icon' => 'summarize', 'label' => 'Summary Opname', 'match' => ['report-opname-summary.*']],
-                ['route' => 'report-opname-hilang.getTable', 'icon' => 'search_off', 'label' => 'Hilang Opname', 'match' => ['report-opname-hilang.*']],
-                ['route' => 'report-opname-hilang-warehouse.getTable', 'icon' => 'warehouse', 'label' => 'Hilang Warehouse', 'match' => ['report-opname-hilang-warehouse.*']],
+                // ['route' => 'report-opname-summary.getTable', 'icon' => 'summarize', 'label' => 'Summary Opname', 'match' => ['report-opname-summary.*']],
+                // ['route' => 'report-opname-hilang.getTable', 'icon' => 'search_off', 'label' => 'Hilang Opname', 'match' => ['report-opname-hilang.*']],
+                // ['route' => 'report-opname-hilang-warehouse.getTable', 'icon' => 'warehouse', 'label' => 'Hilang Warehouse', 'match' => ['report-opname-hilang-warehouse.*']],
                 // ['route' => 'report-opname-mutasi.getTable', 'icon' => 'swap_horiz', 'label' => 'Opname Mutasi', 'match' => ['report-opname-mutasi.*']],
             ],
         ],
