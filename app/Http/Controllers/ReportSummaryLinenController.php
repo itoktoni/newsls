@@ -14,7 +14,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Report Summary Linen — ringkasan jumlah linen per jenis.
  *
- * Satu baris per (RS, jenis): total pcs dari `detail_linen`.
+ * Satu baris per (RS, jenis) dari pivot `rs_dan_jenis`:
+ * - stock_awal     = `rs_dan_jenis.parstock` (NULL bila belum diset)
+ * - stock_tersedia = COUNT(*) `detail_linen` per RS+jenis (0 bila tak ada)
+ * - selisih        = stock_tersedia - stock_awal (NULL bila stock_awal NULL)
+ *
  * Filter: rs_id + jenis_id. Akses role rs/user dijaga via
  * pivot rs_dan_user (allowedRsIds/ensureRsAccess) + allowlist
  * AccessMiddleware & menu-items.
@@ -72,28 +76,32 @@ class ReportSummaryLinenController extends Controller
         return response()->streamDownload(function () use ($data, $rsNama, $jenisNama, $logoAbs) {
             echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">';
             echo '<head><meta charset="UTF-8"></head><body>';
-            echo '<table><tr><td colspan="3"><b>SUMMARY LINEN PER JENIS</b><br><b>RUMAH SAKIT : '.e($rsNama).'</b><br><b>Jenis : '.e($jenisNama).'</b></td>';
+            echo '<table><tr><td colspan="5"><b>SUMMARY LINEN PER JENIS</b><br><b>RUMAH SAKIT : '.e($rsNama).'</b><br><b>Jenis : '.e($jenisNama).'</b></td>';
             echo '<td colspan="1" style="text-align:right;">';
             if ($logoAbs) {
                 echo '<img src="'.e($logoAbs).'" alt="Logo" height="60" width="90">';
             }
             echo '</td></tr></table><br>';
             echo '<table border="1"><thead><tr>'
-                .'<th>No.</th><th>RUMAH SAKIT</th><th>JENIS LINEN</th><th>TOTAL</th>'
+                .'<th>No.</th><th>RUMAH SAKIT</th><th>JENIS LINEN</th><th>STOCK AWAL</th><th>STOCK TERSEDIA</th><th>SELISIH STOCK</th>'
                 .'</tr></thead><tbody>';
 
             $no = 0;
-            $grand = 0;
+            $grandAwal = $grandTersedia = $grandSelisih = 0;
             foreach ($data as $table) {
                 $no++;
-                $grand += (int) $table->total;
+                $grandAwal += (int) ($table->stock_awal ?? 0);
+                $grandTersedia += (int) $table->stock_tersedia;
+                $grandSelisih += (int) ($table->selisih ?? 0);
                 echo '<tr><td>'.$no.'</td>'
                     .'<td>'.e($table->rs_nama ?? '-').'</td>'
                     .'<td>'.e($table->jenis_nama ?? '-').'</td>'
-                    .'<td>'.e($table->total).'</td></tr>';
+                    .'<td>'.e($table->stock_awal ?? '-').'</td>'
+                    .'<td>'.e($table->stock_tersedia).'</td>'
+                    .'<td>'.e($table->selisih ?? '-').'</td></tr>';
             }
 
-            echo '</tbody><tfoot><tr><td colspan="3"><b>TOTAL</b></td><td><b>'.$grand.'</b></td></tr></tfoot></table></body></html>';
+            echo '</tbody><tfoot><tr><td colspan="3"><b>TOTAL</b></td><td><b>'.$grandAwal.'</b></td><td><b>'.$grandTersedia.'</b></td><td><b>'.$grandSelisih.'</b></td></tr></tfoot></table></body></html>';
         }, $filename, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
@@ -135,32 +143,42 @@ class ReportSummaryLinenController extends Controller
 
     private function summaryQuery(array $filter)
     {
-        $query = DB::table('detail_linen')
-            ->leftJoin('rs', 'rs.rs_id', '=', 'detail_linen.detail_id_rs')
-            ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis');
+        // Stock tersedia = COUNT detail_linen per RS+jenis, sebagai
+        // subquery agar baris pivot tetap tampil walau hitungannya 0.
+        // Role rs/user hanya boleh melihat stok BERSIH — filter ini
+        // hanya menahan hitungan, bukan baris pivot-nya.
+        $role = strtolower(trim((string) (auth()->user()?->role ?? '')));
+        $counts = DB::table('detail_linen')
+            ->select('detail_id_rs as rs_id', 'detail_id_jenis as jenis_id', DB::raw('COUNT(*) as total'))
+            ->when(in_array($role, ['rs', 'user'], true), fn ($q) => $q->where('detail_status_linen', \App\Enums\LinenStatusEnum::BERSIH))
+            ->groupBy('detail_id_rs', 'detail_id_jenis');
+
+        $query = DB::table('rs_dan_jenis')
+            ->leftJoin('rs', 'rs.rs_id', '=', 'rs_dan_jenis.rs_id')
+            ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'rs_dan_jenis.jenis_id')
+            ->leftJoinSub($counts, 'cnt', function ($join) {
+                $join->on('cnt.rs_id', '=', 'rs_dan_jenis.rs_id')
+                    ->on('cnt.jenis_id', '=', 'rs_dan_jenis.jenis_id');
+            });
 
         if (! empty($filter['rs_id'])) {
             User::ensureRsAccess((int) $filter['rs_id']);
-            $query->where('detail_linen.detail_id_rs', $filter['rs_id']);
+            $query->where('rs_dan_jenis.rs_id', $filter['rs_id']);
         } else {
-            $query = User::scopeRs($query, 'detail_linen.detail_id_rs');
-        }
-
-        // Role rs/user hanya boleh melihat stok BERSIH.
-        $role = strtolower(trim((string) (auth()->user()?->role ?? '')));
-        if (in_array($role, ['rs', 'user'], true)) {
-            $query->where('detail_linen.detail_status_linen', \App\Enums\LinenStatusEnum::BERSIH);
+            $query = User::scopeRs($query, 'rs_dan_jenis.rs_id');
         }
 
         return $query
-            ->when(! empty($filter['jenis_id']), fn ($q) => $q->where('detail_linen.detail_id_jenis', $filter['jenis_id']))
-            ->groupBy('detail_linen.detail_id_rs', 'rs.rs_nama', 'detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
+            ->when(! empty($filter['jenis_id']), fn ($q) => $q->where('rs_dan_jenis.jenis_id', $filter['jenis_id']))
             ->orderBy('rs.rs_nama')
             ->orderBy('jenis_linen.jenis_nama')
             ->select([
                 'rs.rs_nama as rs_nama',
                 'jenis_linen.jenis_nama as jenis_nama',
-                DB::raw('COUNT(*) as total'),
+                'rs_dan_jenis.parstock as stock_awal',
+                DB::raw('COALESCE(cnt.total, 0) as stock_tersedia'),
+                DB::raw('COALESCE(cnt.total, 0) as total'),
+                DB::raw('CASE WHEN rs_dan_jenis.parstock IS NULL THEN NULL ELSE COALESCE(cnt.total, 0) - rs_dan_jenis.parstock END as selisih'),
             ]);
     }
 }

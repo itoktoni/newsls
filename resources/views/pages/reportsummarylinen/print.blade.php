@@ -51,7 +51,9 @@
                 <th width="1">No.</th>
                 <th>RUMAH SAKIT</th>
                 <th>JENIS LINEN</th>
-                <th>TOTAL</th>
+                <th>STOCK AWAL</th>
+                <th>STOCK TERSEDIA</th>
+                <th>SELISIH STOCK</th>
             </tr>
         </thead>
         <tbody>
@@ -60,17 +62,21 @@
                 <td>{{ $loop->iteration }}</td>
                 <td>{{ $table->rs_nama ?? '-' }}</td>
                 <td>{{ $table->jenis_nama ?? '-' }}</td>
-                <td class="num">{{ $table->total }}</td>
+                <td class="num">{{ $table->stock_awal ?? '-' }}</td>
+                <td class="num">{{ $table->stock_tersedia }}</td>
+                <td class="num">{{ $table->selisih ?? '-' }}</td>
             </tr>
             @empty
-            <tr><td colspan="4" style="text-align:center;">Tidak ada data.</td></tr>
+            <tr><td colspan="6" style="text-align:center;">Tidak ada data.</td></tr>
             @endforelse
         </tbody>
         @if(count($data) > 0)
         <tfoot>
             <tr>
                 <td colspan="3">TOTAL</td>
-                <td class="num">{{ $data->sum('total') }}</td>
+                <td class="num">{{ $data->sum(fn ($r) => (int) ($r->stock_awal ?? 0)) }}</td>
+                <td class="num">{{ $data->sum('stock_tersedia') }}</td>
+                <td class="num">{{ $data->sum(fn ($r) => (int) ($r->selisih ?? 0)) }}</td>
             </tr>
         </tfoot>
         @endif
