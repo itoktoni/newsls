@@ -42,23 +42,37 @@ class StopOpname extends Command
      */
     public function handle()
     {
-        $data = Opname::where(Opname::field_end(), '<', date('y-m-d'))->get();
-        if ($data->count() > 0) {
-            $pluck = $data->pluck(Opname::field_primary(), Opname::field_primary());
+        // Perbaikan OOM (fatal memory exhausted di server): versi lama
+        // memuat SEMUA opname berakhir + SEMUA RFID detail-nya ke memori
+        // sekaligus. Sekarang diproses per chunk dan hanya yang belum
+        // Selesai, RFID ditulis per chunk — memori tetap datar berapa
+        // pun besar backlog-nya.
+        $stopped = 0;
 
-            Opname::whereIn(Opname::field_primary(), $pluck)
-                ->update([
-                    Opname::field_status() => OpnameType::Selesai,
-                ]);
+        Opname::where(Opname::field_end(), '<', date('Y-m-d'))
+            ->where(Opname::field_status(), '!=', OpnameType::Selesai)
+            ->chunkById(100, function ($data) use (&$stopped) {
+                $pluck = $data->pluck(Opname::field_primary(), Opname::field_primary());
 
-            $rfid = OpnameDetail::select(OpnameDetail::field_rfid())
-                ->whereIn(OpnameDetail::field_opname(), $pluck)
-                ->get()
-                ->pluck(OpnameDetail::field_rfid(), OpnameDetail::field_rfid());
+                Opname::whereIn(Opname::field_primary(), $pluck)
+                    ->update([
+                        Opname::field_status() => OpnameType::Selesai,
+                    ]);
 
-            History::bulk($rfid, ProcessType::OpnameSelesai, 'Opname selesai');
-        }
+                OpnameDetail::whereIn(OpnameDetail::field_opname(), $pluck)
+                    ->select(OpnameDetail::field_rfid())
+                    ->chunk(5000, function ($rows) {
+                        History::bulk(
+                            $rows->pluck(OpnameDetail::field_rfid()),
+                            ProcessType::OpnameSelesai,
+                            'Opname selesai'
+                        );
+                    });
 
+                $stopped += $pluck->count();
+            }, Opname::field_primary());
+
+        $this->info("Opname selesai: {$stopped} opname ditandai selesai.");
         $this->info('The system has been check successfully!');
     }
 }

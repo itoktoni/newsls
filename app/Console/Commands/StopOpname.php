@@ -21,6 +21,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Idempoten: yang sudah berstatus Selesai dilewati, jadi aman dijalankan
  * berkali-kali (mis. terjadwal harian).
+ *
+ * Diproses per chunk (500 opname) dan detail hanya di-COUNT, tidak pernah
+ * dimuat ke memori — versi legacy memuat semua opname + RFID berakhir
+ * sekaligus dan kehabisan memori di server andalanrs.
  */
 class StopOpname extends Command
 {
@@ -33,39 +37,47 @@ class StopOpname extends Command
         $today = now()->toDateString();
         $now = now()->format('Y-m-d H:i:s');
 
-        $opnames = Opname::query()
+        $stopped = 0;
+        $rows = [];
+
+        $flushLogs = function () use (&$rows) {
+            if ($rows !== []) {
+                DB::table('activity_log')->insert($rows);
+                $rows = [];
+            }
+        };
+
+        Opname::query()
             ->whereNotNull('opname_selesai')
             ->whereDate('opname_selesai', '<', $today)
             ->where(fn ($q) => $q->whereNull('opname_status')
                 ->orWhere('opname_status', '!=', OpnameStatusEnum::Selesai))
-            ->get();
+            ->chunkById(500, function ($opnames) use (&$stopped, &$rows, $flushLogs, $now) {
+                foreach ($opnames as $opname) {
+                    $rfidCount = OpnameDetail::where('opname_detail_id_opname', $opname->opname_id)->count();
 
-        $rows = [];
-        foreach ($opnames as $opname) {
-            $rfidCount = OpnameDetail::where('opname_detail_id_opname', $opname->opname_id)->count();
+                    $opname->update(['opname_status' => OpnameStatusEnum::Selesai]);
 
-            $opname->update(['opname_status' => OpnameStatusEnum::Selesai]);
+                    $rows[] = [
+                        'log_name' => LogType::OPNAME,
+                        'description' => 'Opname selesai',
+                        'event' => null,
+                        'subject_type' => Opname::class,
+                        'subject_id' => $opname->opname_id,
+                        'causer_type' => null,
+                        'causer_id' => null,
+                        'attribute_changes' => '[]',
+                        'properties' => json_encode(['rfid_count' => $rfidCount, 'by' => 'opname:stop']),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                    $stopped++;
+                }
 
-            $rows[] = [
-                'log_name' => LogType::OPNAME,
-                'description' => 'Opname selesai',
-                'event' => null,
-                'subject_type' => Opname::class,
-                'subject_id' => $opname->opname_id,
-                'causer_type' => null,
-                'causer_id' => null,
-                'attribute_changes' => '[]',
-                'properties' => json_encode(['rfid_count' => $rfidCount, 'by' => 'opname:stop']),
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
-        }
+                $flushLogs();
+            }, 'opname_id');
 
-        if ($rows !== []) {
-            DB::table('activity_log')->insert($rows);
-        }
-
-        $this->info('Opname selesai: '.$opnames->count().' opname ditandai selesai.');
+        $this->info('Opname selesai: '.$stopped.' opname ditandai selesai.');
 
         return self::SUCCESS;
     }
