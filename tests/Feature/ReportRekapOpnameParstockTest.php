@@ -311,3 +311,13 @@ it('report tetap jalan dari parstock live bila tabel snapshot belum ada', functi
 
     expect(Schema::hasTable('opname_stock_awal'))->toBeTrue();
 });
+
+// Dropdown Opname di filter report harus bisa dicari (TomSelect):
+// select.opname_id dirender dengan class search ala komponen x-select.
+it('dropdown opname di filter rekap bisa dicari', function () {
+    $this->actingAs($this->admin)
+        ->get('/report-rekap-opname/table')
+        ->assertOk()
+        ->assertSee('id="select-opname_id"', false)
+        ->assertSee('bg-transparent font-body-sm search', false);
+});

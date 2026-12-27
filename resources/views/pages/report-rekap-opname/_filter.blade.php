@@ -7,7 +7,7 @@
 
 <form method="GET" action="{{ moduleRoute('getPrint') }}" target="_blank">
     <x-card :label="'Filter '.$reportTitle" :icon="'filter_alt'">
-        <x-select name="opname_id" label="Opname" col="6" :options="$opnameOptions" :default="request('opname_id')" placeholder="-- Pilih Opname --" />
+        <x-select name="opname_id" label="Opname" col="6" :options="$opnameOptions" :default="request('opname_id')" placeholder="-- Pilih Opname --" class="search" />
         @if ($showJenis)
             <x-select name="jenis_id" label="Jenis Linen" col="6" :options="$jenisOptions" :default="request('jenis_id')" placeholder="-- Semua Jenis --" />
         @endif
