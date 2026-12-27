@@ -29,33 +29,34 @@
 @php
     $logoUrl = \App\Models\WebsiteSetting::fileUrl(config('website.logo'));
     $rows = [];
-    $colSa = $colSo = [];
-    $totalMinus = $totalPlus = 0;
-    foreach ($locations as $locId => $locName) {
-        $colSa[$locId] = 0;
-        $colSo[$locId] = 0;
+    $colSo = [];
+    $colSelisih = [];
+    $grandSa = 0;
+    $hasSa = false;
+    foreach ($dates as $date) {
+        $colSo[$date] = 0;
+        $colSelisih[$date] = 0;
     }
     foreach ($linens as $jenisId => $jenisNama) {
-        $rowSa = $rowSo = 0;
-        $cells = [];
-        foreach ($locations as $locId => $locName) {
-            $sVal = (int) ($sa[$jenisId][$locId] ?? 0);
-            $oVal = (int) ($so[$jenisId][$locId] ?? 0);
-            $cells[$locId] = [$sVal, $oVal];
-            $rowSa += $sVal;
-            $rowSo += $oVal;
-            $colSa[$locId] += $sVal;
-            $colSo[$locId] += $oVal;
+        // Stock Awal = snapshot parstock saat capture, tampil sekali per jenis.
+        // NULL bila belum diset -> selisih '-'. SO per tanggal kumulatif;
+        // selisih = Stock Awal - SO.
+        $rowSa = $saParstock[$jenisId] ?? null;
+        if ($rowSa !== null) {
+            $hasSa = true;
+            $grandSa += $rowSa;
         }
-        $selisih = $rowSo - $rowSa;
-        $plus = $selisih >= 0 ? $selisih : 0;
-        $minus = $selisih < 0 ? $selisih : 0;
-        $totalPlus += $plus;
-        $totalMinus += $minus;
-        $rows[] = compact('jenisNama', 'cells', 'rowSa', 'rowSo', 'minus', 'plus');
+        $cells = [];
+        foreach ($dates as $date) {
+            $soCum = (int) ($so[$jenisId][$date] ?? 0);
+            $cells[$date] = $soCum;
+            $colSo[$date] += $soCum;
+            if ($rowSa !== null) {
+                $colSelisih[$date] += $rowSa - $soCum;
+            }
+        }
+        $rows[] = compact('jenisNama', 'cells', 'rowSa');
     }
-    $grandSa = array_sum($colSa);
-    $grandSo = array_sum($colSo);
 @endphp
 
 <table class="header">
@@ -65,6 +66,7 @@
             <h3>RUMAH SAKIT : {{ $opname->hasRs?->rs_nama ?? 'Semua Rumah Sakit' }}</h3>
             <h3>OPNAME : #{{ $opname->opname_id }} {{ $opname->opname_nama }}</h3>
             <h3>Periode : {{ formatDate($opname->opname_mulai) ?? '-' }} - {{ formatDate($opname->opname_selesai) ?? '-' }}</h3>
+            <h3>Stock Awal : Parstock RS saat capture (dibekukan di opname_stock_awal) — SO kumulatif s.d. tanggal kolom, Selisih = Stock Awal - SO</h3>
         </td>
         <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
@@ -82,23 +84,19 @@
             <tr>
                 <th width="1">No.</th>
                 <th style="width:200px;">Nama Linen</th>
-                @foreach($locations as $locId => $locName)
-                <th colspan="2" style="text-align:center;">{{ $locName }}</th>
+                <th class="num">STOCK AWAL</th>
+                @foreach($dates as $date)
+                <th colspan="2" style="text-align:center;">{{ \Carbon\Carbon::parse($date)->format('d/m/Y') }}</th>
                 @endforeach
-                <th colspan="2" style="text-align:center;">Total</th>
-                <th colspan="2" style="text-align:center;">Selisih</th>
             </tr>
             <tr>
                 <th></th>
                 <th></th>
-                @foreach($locations as $locId => $locName)
-                <th class="num">SA</th>
+                <th></th>
+                @foreach($dates as $date)
                 <th class="num">SO</th>
+                <th class="num">Selisih</th>
                 @endforeach
-                <th class="num">SA</th>
-                <th class="num">SO</th>
-                <th class="num">-</th>
-                <th class="num">+</th>
             </tr>
         </thead>
         <tbody>
@@ -106,30 +104,24 @@
             <tr>
                 <td>{{ $i + 1 }}</td>
                 <td>{{ $row['jenisNama'] }}</td>
-                @foreach($row['cells'] as $cell)
-                <td class="num">{{ $cell[0] }}</td>
-                <td class="num">{{ $cell[1] }}</td>
+                <td class="num">{{ $row['rowSa'] ?? '-' }}</td>
+                @foreach($dates as $date)
+                <td class="num">{{ $row['cells'][$date] ?? 0 }}</td>
+                <td class="num">{{ $row['rowSa'] === null ? '-' : $row['rowSa'] - ($row['cells'][$date] ?? 0) }}</td>
                 @endforeach
-                <td class="num"><b>{{ $row['rowSa'] }}</b></td>
-                <td class="num"><b>{{ $row['rowSo'] }}</b></td>
-                <td class="num">{{ $row['minus'] }}</td>
-                <td class="num">{{ $row['plus'] }}</td>
             </tr>
             @empty
-            <tr><td colspan="{{ 4 + (count($locations) * 2) + 4 }}" style="text-align:center;">Tidak ada data.</td></tr>
+            <tr><td colspan="{{ 3 + (count($dates) * 2) }}" style="text-align:center;">Tidak ada data.</td></tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
                 <th colspan="2" style="text-align:right;">Total:</th>
-                @foreach($locations as $locId => $locName)
-                <th class="num">{{ $colSa[$locId] ?? 0 }}</th>
-                <th class="num">{{ $colSo[$locId] ?? 0 }}</th>
+                <th class="num">{{ $hasSa ? $grandSa : '-' }}</th>
+                @foreach($dates as $date)
+                <th class="num">{{ $colSo[$date] ?? 0 }}</th>
+                <th class="num">{{ $hasSa ? ($colSelisih[$date] ?? 0) : '-' }}</th>
                 @endforeach
-                <th class="num">{{ $grandSa }}</th>
-                <th class="num">{{ $grandSo }}</th>
-                <th class="num">{{ $totalMinus }}</th>
-                <th class="num">{{ $totalPlus }}</th>
             </tr>
         </tfoot>
     </table>

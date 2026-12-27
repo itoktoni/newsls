@@ -101,4 +101,26 @@
             </x-action>
         </form>
     </div>
+
+    {{-- Input parstock dirender dua kali (tabel desktop + kartu mobile,
+         salah satunya disembunyikan CSS tapi tetap ikut terkirim). PHP
+         hanya mengambil nilai terakhir per nama, jadi nilai pasangan
+         kembarnya wajib disamakan setiap kali salah satu diedit. --}}
+    <script>
+        (function () {
+            function syncParstockInputs() {
+                document.querySelectorAll('input[name^="parstock["]').forEach(function (input) {
+                    if (input.dataset.parstockSync) return;
+                    input.dataset.parstockSync = '1';
+                    input.addEventListener('input', function () {
+                        document.querySelectorAll('input[name="' + input.name + '"]').forEach(function (other) {
+                            if (other !== input) other.value = input.value;
+                        });
+                    });
+                });
+            }
+            syncParstockInputs();
+            document.addEventListener('livewire:navigated', syncParstockInputs);
+        })();
+    </script>
 </x-layouts::app>

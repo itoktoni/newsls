@@ -6,7 +6,9 @@ use App\Http\Controllers\Concerns\BuildsOpnameReports;
 use Illuminate\Http\Request;
 
 /**
- * Report Rekap Opname — matriks SA (snapshot) / SO (ketemu) per jenis × ruangan.
+ * Report Rekap Opname — per jenis: Stock Awal (parstock `rs_dan_jenis`
+ * RS opname, tampil sekali) lalu per tanggal dalam periode opname:
+ * SO kumulatif (ketemu saat scan) dan selisih Stock Awal - SO.
  * Adopsi andalan ReportRekapOpnameController + ViewOpname.
  */
 class ReportRekapOpnameController extends Controller
@@ -21,45 +23,31 @@ class ReportRekapOpnameController extends Controller
     public function getPrint(Request $request)
     {
         set_time_limit(0);
-        $opname = $this->reportOpname($request);
-        $details = $this->reportDetails($opname);
-        $matrix = $this->reportRekapMatrix($details);
-        $jenisId = $request->input('jenis_id');
 
-        if (! empty($jenisId)) {
-            $details = $details->filter(fn ($r) => (int) ($r->hasView?->detail_id_jenis ?? 0) === (int) $jenisId)->values();
-            $matrix = $this->reportRekapMatrix($details);
-        }
-
-        return view('pages.report-rekap-opname.print', $this->reportShare([
-            'opname' => $opname,
-            'details' => $details,
-            'locations' => $matrix['locations'],
-            'linens' => $matrix['linens'],
-            'sa' => $matrix['sa'],
-            'so' => $matrix['so'],
-        ]));
+        return view('pages.report-rekap-opname.print', $this->reportShare($this->rekapData($request)));
     }
 
     public function getExportExcel(Request $request)
     {
         set_time_limit(0);
+
+        return $this->reportExport('pages.report-rekap-opname.print', $this->rekapData($request), 'rekap-opname-'.now()->format('Ymd-His').'.xls');
+    }
+
+    private function rekapData(Request $request): array
+    {
         $opname = $this->reportOpname($request);
         $details = $this->reportDetails($opname);
-        $matrix = $this->reportRekapMatrix($details);
         $jenisId = $request->input('jenis_id');
-        if (! empty($jenisId)) {
-            $details = $details->filter(fn ($r) => (int) ($r->hasView?->detail_id_jenis ?? 0) === (int) $jenisId)->values();
-            $matrix = $this->reportRekapMatrix($details);
-        }
+        $matrix = $this->reportRekapMatrix($details, $opname, ! empty($jenisId) ? (int) $jenisId : null);
 
-        return $this->reportExport('pages.report-rekap-opname.print', [
+        return [
             'opname' => $opname,
             'details' => $details,
-            'locations' => $matrix['locations'],
+            'dates' => $matrix['dates'],
             'linens' => $matrix['linens'],
-            'sa' => $matrix['sa'],
+            'saParstock' => $matrix['saParstock'],
             'so' => $matrix['so'],
-        ], 'rekap-opname-'.now()->format('Ymd-His').'.xls');
+        ];
     }
 }

@@ -141,6 +141,7 @@ class AccessMiddleware
             'report-opname-summary',
             'report-opname-hilang',
             'report-summary-linen',
+            'report-dropstock-bersih',
         ], true);
     }
 

@@ -35,6 +35,7 @@ class CaptureOpnameAction
                     $q->on('config_linen.rs_id', '=', 'detail_linen.detail_id_rs');
                 })
                 ->select([
+                    'detail_linen.detail_id_jenis',
                     'config_linen.detail_rfid',
                     'outstanding.outstanding_status_transaksi',
                     'outstanding.outstanding_status_proses',
@@ -45,6 +46,8 @@ class CaptureOpnameAction
                 ])->get();
 
             if ($rows->isEmpty()) {
+                $this->snapshotStockAwal($opname);
+
                 DB::commit();
                 DashboardCache::flush();
 
@@ -76,6 +79,9 @@ class CaptureOpnameAction
                 OpnameDetail::insert($chunk);
             }
 
+            $this->freezeParstock($opname, $rows);
+            $this->snapshotStockAwal($opname);
+
             DB::commit();
             DashboardCache::flush();
 
@@ -83,6 +89,86 @@ class CaptureOpnameAction
         } catch (\Throwable $th) {
             DB::rollBack();
             throw $th;
+        }
+    }
+
+    /**
+     * Bekukan Stock Awal dari capture ini: parstock `rs_dan_jenis` per
+     * jenis yang masih kosong (NULL / belum ada baris) diisi jumlah hasil
+     * capture. Parstock yang sudah terisi tidak pernah ditimpa capture
+     * berikutnya — datanya tidak berubah setelah pertama kali tercapture.
+     */
+    private function freezeParstock(Opname $opname, $rows): void
+    {
+        if (empty($opname->opname_id_rs)) {
+            return;
+        }
+
+        $rsId = (int) $opname->opname_id_rs;
+        $counts = $rows->groupBy('detail_id_jenis')->map(fn ($group) => $group->count());
+        if ($counts->isEmpty()) {
+            return;
+        }
+
+        $existing = DB::table('rs_dan_jenis')
+            ->where('rs_id', $rsId)
+            ->whereIn('jenis_id', $counts->keys()->map(fn ($id) => (int) $id)->all())
+            ->get()
+            ->keyBy('jenis_id');
+
+        foreach ($counts as $jenisId => $total) {
+            $jenisId = (int) $jenisId;
+            if (! isset($existing[$jenisId])) {
+                DB::table('rs_dan_jenis')->insert([
+                    'rs_id' => $rsId,
+                    'jenis_id' => $jenisId,
+                    'parstock' => $total,
+                ]);
+            } elseif ($existing[$jenisId]->parstock === null) {
+                DB::table('rs_dan_jenis')
+                    ->where('rs_id', $rsId)
+                    ->where('jenis_id', $jenisId)
+                    ->update(['parstock' => $total]);
+            }
+        }
+    }
+
+    /**
+     * Salin parstock `rs_dan_jenis` RS opname saat ini ke tabel snapshot
+     * `opname_stock_awal` untuk opname ini (dipanggil sesudah
+     * freezeParstock, dalam transaksi capture yang sama). Report Rekap
+     * Opname membaca snapshot ini — perubahan `rs_dan_jenis` sesudah
+     * capture tidak mengubah Stock Awal di report opname ini.
+     */
+    private function snapshotStockAwal(Opname $opname): void
+    {
+        if (empty($opname->opname_id_rs)) {
+            return;
+        }
+
+        $rows = DB::table('rs_dan_jenis')
+            ->where('rs_id', (int) $opname->opname_id_rs)
+            ->get(['jenis_id', 'parstock']);
+
+        DB::table('opname_stock_awal')
+            ->where('opname_stock_awal_id_opname', $opname->opname_id)
+            ->delete();
+
+        if ($rows->isEmpty()) {
+            return;
+        }
+
+        $data = [];
+        foreach ($rows as $row) {
+            $data[] = [
+                'opname_stock_awal_id_opname' => $opname->opname_id,
+                'opname_stock_awal_id_jenis' => (int) $row->jenis_id,
+                'opname_stock_awal_parstock' => $row->parstock === null ? null : (int) $row->parstock,
+            ];
+        }
+
+        foreach (array_chunk($data, 500) as $chunk) {
+            DB::table('opname_stock_awal')->insert($chunk);
         }
     }
 

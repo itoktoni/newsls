@@ -88,6 +88,7 @@ Route::middleware(['auth', 'verified', 'access'])->group(function () {
         Route::auto('/report-rekap-workshop-lp', 'ReportRekapWorkshopLpController', ['name' => 'report-rekap-workshop-lp', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-summary-packing', 'ReportSummaryPackingController', ['name' => 'report-summary-packing', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-summary-linen', 'ReportSummaryLinenController', ['name' => 'report-summary-linen', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
+        Route::auto('/report-dropstock-bersih', 'ReportDropstockBersihController', ['name' => 'report-dropstock-bersih', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-workshop-lp-summary', 'ReportWorkshopLpSummaryController', ['name' => 'report-workshop-lp-summary', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
         Route::auto('/report-workshop-lp-detail', 'ReportWorkshopLpDetailController', ['name' => 'report-workshop-lp-detail', 'only' => ['getTable', 'getPrint', 'getExportExcel']]);
     });

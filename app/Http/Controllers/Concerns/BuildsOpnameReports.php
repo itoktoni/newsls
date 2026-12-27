@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Concerns;
 use App\Models\Opname;
 use App\Models\OpnameDetail;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Data + share standar untuk semua Report Opname.
@@ -54,35 +56,120 @@ trait BuildsOpnameReports
     }
 
     /**
-     * Matriks rekap: baris = jenis, kolom = ruangan.
-     * SA = snapshot capture (stok menurut config/detail), SO = ketemu saat scan.
+     * Matriks rekap harian: baris = jenis, kolom = tanggal dalam periode
+     * opname (`opname_mulai`..`opname_selesai`, pola Report Opname Mutasi).
+     *
+     * - Stock Awal = snapshot parstock saat capture (`opname_stock_awal`),
+     *   tampil sekali per jenis — perubahan `rs_dan_jenis` sesudah capture
+     *   tidak mengubah report ini. Opname lama tanpa snapshot jatuh ke
+     *   parstock live `rs_dan_jenis`. NULL bila belum diset; baris tetap
+     *   tampil walau tak ada detail capture (pola Report Summary/Dropstock).
+     * - SO per tanggal = kumulatif yang ketemu (`opname_detail_ketemu = 1`)
+     *   menurut `opname_detail_waktu` sampai tanggal itu. Ketemu tanpa
+     *   waktu dihitung sejak tanggal pertama; yang sesudah periode tidak
+     *   masuk kolom mana pun.
+     * - Selisih per tanggal = Stock Awal - SO kumulatif (di view).
+     *
+     * @return array{dates: string[], linens: array<int,string>, saParstock: array<int,?int>, so: array<int,array<string,int>>}
      */
-    protected function reportRekapMatrix($details): array
+    protected function reportRekapMatrix($details, ?Opname $opname = null, ?int $jenisId = null): array
     {
-        $locations = [];
         $linens = [];
-        $sa = [];
-        $so = [];
+        $saParstock = [];
+        $soPerDay = [];
+        $dates = [];
+
+        if ($opname !== null && ! empty($opname->opname_mulai)) {
+            $mulai = Carbon::parse($opname->opname_mulai)->startOfDay();
+            $selesai = ! empty($opname->opname_selesai)
+                ? Carbon::parse($opname->opname_selesai)->startOfDay()
+                : $mulai->copy();
+            if ($selesai->lt($mulai)) {
+                $selesai = $mulai->copy();
+            }
+            for ($hari = $mulai->copy(); $hari->lte($selesai); $hari->addDay()) {
+                $dates[] = $hari->format('Y-m-d');
+            }
+        }
+
+        $hasSnapshot = false;
+        if ($opname !== null) {
+            $snapshot = DB::table('opname_stock_awal')
+                ->join('jenis_linen', 'jenis_linen.jenis_id', '=', 'opname_stock_awal.opname_stock_awal_id_jenis')
+                ->where('opname_stock_awal.opname_stock_awal_id_opname', (int) $opname->opname_id)
+                ->select('opname_stock_awal.opname_stock_awal_id_jenis as jenis_id', 'opname_stock_awal.opname_stock_awal_parstock as parstock', 'jenis_linen.jenis_nama')
+                ->get();
+
+            $hasSnapshot = $snapshot->isNotEmpty();
+            if ($hasSnapshot) {
+                $snapshot->each(function ($p) use (&$linens, &$saParstock, $jenisId) {
+                    $id = (int) $p->jenis_id;
+                    if ($jenisId !== null && $id !== $jenisId) {
+                        return;
+                    }
+                    $linens[$id] = $p->jenis_nama;
+                    $saParstock[$id] = $p->parstock === null ? null : (int) $p->parstock;
+                });
+            }
+        }
+
+        if (! $hasSnapshot && $opname !== null && ! empty($opname->opname_id_rs)) {
+            DB::table('rs_dan_jenis')
+                ->join('jenis_linen', 'jenis_linen.jenis_id', '=', 'rs_dan_jenis.jenis_id')
+                ->where('rs_dan_jenis.rs_id', (int) $opname->opname_id_rs)
+                ->when($jenisId !== null, fn ($q) => $q->where('rs_dan_jenis.jenis_id', $jenisId))
+                ->select('rs_dan_jenis.jenis_id', 'rs_dan_jenis.parstock', 'jenis_linen.jenis_nama')
+                ->orderBy('jenis_linen.jenis_nama')
+                ->get()
+                ->each(function ($p) use (&$linens, &$saParstock) {
+                    $id = (int) $p->jenis_id;
+                    $linens[$id] = $p->jenis_nama;
+                    $saParstock[$id] = $p->parstock === null ? null : (int) $p->parstock;
+                });
+        }
 
         foreach ($details as $row) {
             $view = $row->hasView;
-            $jenisId = (int) ($view?->detail_id_jenis ?? 0);
-            $locId = (int) ($view?->detail_id_ruangan ?? 0);
-            $linens[$jenisId] = $view?->hasJenis?->jenis_nama ?? 'Belum teregister';
-            $locations[$locId] = $view?->hasRuangan?->ruangan_nama ?? '-';
-            $sa[$jenisId][$locId] = ($sa[$jenisId][$locId] ?? 0) + 1;
-            if ((int) $row->opname_detail_ketemu === 1) {
-                $so[$jenisId][$locId] = ($so[$jenisId][$locId] ?? 0) + 1;
+            $rowJenisId = (int) ($view?->detail_id_jenis ?? 0);
+            if ($jenisId !== null && $rowJenisId !== $jenisId) {
+                continue;
+            }
+            $linens[$rowJenisId] = $view?->hasJenis?->jenis_nama ?? 'Belum teregister';
+            $saParstock[$rowJenisId] ??= null;
+            if ((int) $row->opname_detail_ketemu === 1 && ! empty($dates)) {
+                $key = ! empty($row->opname_detail_waktu)
+                    ? Carbon::parse($row->opname_detail_waktu)->format('Y-m-d')
+                    : $dates[0];
+                $soPerDay[$rowJenisId][$key] = ($soPerDay[$rowJenisId][$key] ?? 0) + 1;
             }
         }
 
         asort($linens);
-        ksort($locations);
+
+        foreach (array_keys($linens) as $id) {
+            $saParstock[$id] ??= null;
+        }
+
+        // SO kumulatif per tanggal (termasuk ketemu sebelum opname_mulai).
+        $so = [];
+        foreach (array_keys($linens) as $jenisId) {
+            $perDay = $soPerDay[$jenisId] ?? [];
+            $cum = 0;
+            foreach ($perDay as $key => $total) {
+                if ($key < ($dates[0] ?? '')) {
+                    $cum += $total;
+                }
+            }
+            foreach ($dates as $date) {
+                $cum += $perDay[$date] ?? 0;
+                $so[$jenisId][$date] = $cum;
+            }
+        }
 
         return [
-            'locations' => $locations,
+            'dates' => $dates,
             'linens' => $linens,
-            'sa' => $sa,
+            'saParstock' => $saParstock,
             'so' => $so,
         ];
     }
