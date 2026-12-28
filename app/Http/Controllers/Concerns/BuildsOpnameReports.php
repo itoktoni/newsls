@@ -65,11 +65,14 @@ trait BuildsOpnameReports
      *   tidak mengubah report ini. Opname lama tanpa snapshot jatuh ke
      *   parstock live `rs_dan_jenis`. NULL bila belum diset; baris tetap
      *   tampil walau tak ada detail capture (pola Report Summary/Dropstock).
-     * - SO per tanggal = kumulatif yang ketemu (`opname_detail_ketemu = 1`)
-     *   menurut `opname_detail_waktu` sampai tanggal itu. Ketemu tanpa
-     *   waktu dihitung sejak tanggal pertama; yang sesudah periode tidak
-     *   masuk kolom mana pun.
-     * - Selisih per tanggal = Stock Awal - SO kumulatif (di view).
+     * - SO per tanggal = yang ketemu (`opname_detail_ketemu = 1`) pada
+     *   tanggal itu saja (`opname_detail_waktu` bertanggal kolom tsb) —
+     *   per hari, TIDAK kumulatif: ketemu di tanggal 28 tidak terbawa ke
+     *   kolom 29/30. Ketemu tanpa waktu / di luar periode tidak masuk
+     *   kolom mana pun, jadi tanggal tanpa ketemu bernilai 0 (view
+     *   menampilkannya kosong).
+     * - Selisih per tanggal = Stock Awal - SO tanggal itu (di view);
+     *   kosong bila tidak ada ketemu pada tanggal itu.
      *
      * @return array{dates: string[], linens: array<int,string>, saParstock: array<int,?int>, so: array<int,array<string,int>>}
      */
@@ -139,10 +142,8 @@ trait BuildsOpnameReports
             }
             $linens[$rowJenisId] = $view?->hasJenis?->jenis_nama ?? 'Belum teregister';
             $saParstock[$rowJenisId] ??= null;
-            if ((int) $row->opname_detail_ketemu === 1 && ! empty($dates)) {
-                $key = ! empty($row->opname_detail_waktu)
-                    ? Carbon::parse($row->opname_detail_waktu)->format('Y-m-d')
-                    : $dates[0];
+            if ((int) $row->opname_detail_ketemu === 1 && ! empty($row->opname_detail_waktu)) {
+                $key = Carbon::parse($row->opname_detail_waktu)->format('Y-m-d');
                 $soPerDay[$rowJenisId][$key] = ($soPerDay[$rowJenisId][$key] ?? 0) + 1;
             }
         }
@@ -153,19 +154,13 @@ trait BuildsOpnameReports
             $saParstock[$id] ??= null;
         }
 
-        // SO kumulatif per tanggal (termasuk ketemu sebelum opname_mulai).
+        // SO per tanggal saja (non-kumulatif): hanya ketemu yang
+        // bertanggal tepat pada kolom itu; tanggal lain 0.
         $so = [];
         foreach (array_keys($linens) as $jenisId) {
             $perDay = $soPerDay[$jenisId] ?? [];
-            $cum = 0;
-            foreach ($perDay as $key => $total) {
-                if ($key < ($dates[0] ?? '')) {
-                    $cum += $total;
-                }
-            }
             foreach ($dates as $date) {
-                $cum += $perDay[$date] ?? 0;
-                $so[$jenisId][$date] = $cum;
+                $so[$jenisId][$date] = $perDay[$date] ?? 0;
             }
         }
 

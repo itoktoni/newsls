@@ -8,7 +8,9 @@ use Illuminate\Http\Request;
 /**
  * Report Rekap Opname — per jenis: Stock Awal (parstock `rs_dan_jenis`
  * RS opname, tampil sekali) lalu per tanggal dalam periode opname:
- * SO kumulatif (ketemu saat scan) dan selisih Stock Awal - SO.
+ * SO per tanggal itu saja (ketemu saat scan pada hari tsb, tidak
+ * kumulatif) dan selisih Stock Awal - SO tanggal itu. Tanggal tanpa
+ * ketemu dikosongkan.
  * Adopsi andalan ReportRekapOpnameController + ViewOpname.
  */
 class ReportRekapOpnameController extends Controller

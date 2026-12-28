@@ -31,16 +31,19 @@
     $rows = [];
     $colSo = [];
     $colSelisih = [];
+    $colHasSelisih = [];
     $grandSa = 0;
     $hasSa = false;
     foreach ($dates as $date) {
         $colSo[$date] = 0;
         $colSelisih[$date] = 0;
+        $colHasSelisih[$date] = false;
     }
     foreach ($linens as $jenisId => $jenisNama) {
         // Stock Awal = snapshot parstock saat capture, tampil sekali per jenis.
-        // NULL bila belum diset -> selisih '-'. SO per tanggal kumulatif;
-        // selisih = Stock Awal - SO.
+        // NULL bila belum diset -> selisih '-'. SO per tanggal saja (ketemu
+        // pada tanggal itu, tidak kumulatif); selisih = Stock Awal - SO
+        // tanggal itu. Tanggal tanpa ketemu (SO 0) dikosongkan di view.
         $rowSa = $saParstock[$jenisId] ?? null;
         if ($rowSa !== null) {
             $hasSa = true;
@@ -48,11 +51,12 @@
         }
         $cells = [];
         foreach ($dates as $date) {
-            $soCum = (int) ($so[$jenisId][$date] ?? 0);
-            $cells[$date] = $soCum;
-            $colSo[$date] += $soCum;
-            if ($rowSa !== null) {
-                $colSelisih[$date] += $rowSa - $soCum;
+            $soDay = (int) ($so[$jenisId][$date] ?? 0);
+            $cells[$date] = $soDay;
+            $colSo[$date] += $soDay;
+            if ($rowSa !== null && $soDay > 0) {
+                $colSelisih[$date] += $rowSa - $soDay;
+                $colHasSelisih[$date] = true;
             }
         }
         $rows[] = compact('jenisNama', 'cells', 'rowSa');
@@ -66,7 +70,7 @@
             <h3>RUMAH SAKIT : {{ $opname->hasRs?->rs_nama ?? 'Semua Rumah Sakit' }}</h3>
             <h3>OPNAME : #{{ $opname->opname_id }} {{ $opname->opname_nama }}</h3>
             <h3>Periode : {{ formatDate($opname->opname_mulai) ?? '-' }} - {{ formatDate($opname->opname_selesai) ?? '-' }}</h3>
-            <h3>Stock Awal : Parstock RS saat capture (dibekukan di opname_stock_awal) — SO kumulatif s.d. tanggal kolom, Selisih = Stock Awal - SO</h3>
+            <h3>Stock Awal : Parstock RS saat capture (dibekukan di opname_stock_awal) — SO per tanggal kolom (ketemu pada tanggal itu saja), Selisih = Stock Awal - SO tanggal itu; kosong bila tidak ada ketemu pada tanggal itu</h3>
         </td>
         <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
@@ -106,8 +110,8 @@
                 <td>{{ $row['jenisNama'] }}</td>
                 <td class="num">{{ $row['rowSa'] ?? '-' }}</td>
                 @foreach($dates as $date)
-                <td class="num">{{ $row['cells'][$date] ?? 0 }}</td>
-                <td class="num">{{ $row['rowSa'] === null ? '-' : $row['rowSa'] - ($row['cells'][$date] ?? 0) }}</td>
+                <td class="num">{{ ($row['cells'][$date] ?? 0) > 0 ? $row['cells'][$date] : '' }}</td>
+                <td class="num">{{ ($row['cells'][$date] ?? 0) === 0 ? '' : ($row['rowSa'] === null ? '-' : $row['rowSa'] - $row['cells'][$date]) }}</td>
                 @endforeach
             </tr>
             @empty
@@ -119,8 +123,8 @@
                 <th colspan="2" style="text-align:right;">Total:</th>
                 <th class="num">{{ $hasSa ? $grandSa : '-' }}</th>
                 @foreach($dates as $date)
-                <th class="num">{{ $colSo[$date] ?? 0 }}</th>
-                <th class="num">{{ $hasSa ? ($colSelisih[$date] ?? 0) : '-' }}</th>
+                <th class="num">{{ ($colSo[$date] ?? 0) > 0 ? $colSo[$date] : '' }}</th>
+                <th class="num">{{ ($colSo[$date] ?? 0) === 0 ? '' : (($colHasSelisih[$date] ?? false) ? $colSelisih[$date] : '-') }}</th>
                 @endforeach
             </tr>
         </tfoot>

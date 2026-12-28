@@ -86,13 +86,16 @@ function rekapPrintHtml($test, array $params = []): string
 }
 
 /**
- * Layout: Jenis | STOCK AWAL (sekali) | per tanggal SO kumulatif + Selisih
- * (Stock Awal - SO). Periode 26–28/12/2026.
- * A: awal 31, ketemu h1=2 h2=2 h3=1 → SO cum 2/4/5, selisih 29/27/26.
- * B: awal NULL → '-', ketemu h2=1 → SO cum 0/1/1.
- * C: awal 0 tanpa detail → SO 0/0/0, selisih 0.
- * D: tanpa pivot → awal '-', ketemu h1=2 → SO cum 2/2/2.
- * Footer: awal 31; SO 4/7/8; selisih 29/27/26.
+ * Layout: Jenis | STOCK AWAL (sekali) | per tanggal SO + Selisih
+ * (Stock Awal - SO tanggal itu). SO per tanggal saja (non-kumulatif):
+ * hanya ketemu yang bertanggal tepat pada kolom itu; tanggal tanpa
+ * ketemu dikosongkan (bukan 0, bukan terbawa dari hari sebelumnya).
+ * Periode 26–28/12/2026.
+ * A: awal 31, ketemu h1=2 h2=2 h3=1 → SO 2/2/1, selisih 29/29/30.
+ * B: awal NULL → '-', ketemu h2=1 → SO -/1/-, selisih -/'-'/-.
+ * C: awal 0 tanpa detail → SO & selisih kosong semua tanggal.
+ * D: tanpa pivot → awal '-', ketemu h1=2 → SO 2/-/- , selisih '-'.
+ * Footer: awal 31; SO 4/3/1; selisih 29/29/30.
  */
 it('rekap opname menampilkan stock awal sekali dan SO selisih per tanggal', function () {
     $u = $this->uniq;
@@ -128,24 +131,50 @@ it('rekap opname menampilkan stock awal sekali dan SO selisih per tanggal', func
     expect(substr_count($html, $this->jenisC->jenis_nama))->toBe(1);
     expect(substr_count($html, $this->jenisD->jenis_nama))->toBe(1);
 
-    // A: stock awal 31, selisih harian 29/27/26 (31 - SO kumulatif 2/4/5).
+    // A: stock awal 31, SO per hari 2/2/1, selisih 29/29/30
+    // (31 - SO hari itu; tidak kumulatif).
     expect($html)->toContain('<td class="num">31</td>')
         ->toContain('<td class="num">29</td>')
-        ->toContain('<td class="num">27</td>')
-        ->toContain('<td class="num">26</td>');
+        ->toContain('<td class="num">30</td>')
+        ->not->toContain('<td class="num">27</td>')
+        ->not->toContain('<td class="num">26</td>');
 
-    // B & D stock awal '-' dan selisihnya '-' (4 sel per baris x 2 baris).
-    expect(substr_count($html, '<td class="num">-</td>'))->toBe(8);
+    // '-' hanya: stock awal B & D (2) + selisih B h2 & D h1 (2) = 4.
+    // Hari tanpa ketemu untuk jenis itu kosong, bukan '-'/0/terbawa.
+    expect(substr_count($html, '<td class="num">-</td>'))->toBe(4);
 
-    // C: stock awal 0 tampil.
-    expect(substr_count($html, '<td class="num">0</td>'))->toBeGreaterThanOrEqual(7);
+    // Sel kosong: B 4 (SO h1/h3 + selisih h1/h3), C 6, D 4 = 14.
+    expect(substr_count($html, '<td class="num"></td>'))->toBe(14);
 
-    // Footer: awal 31; SO per tanggal 4/7/8; selisih 29/27/26.
+    // C: stock awal 0 tampil sekali (satu-satunya sel 0 di tbody).
+    expect(substr_count($html, '<td class="num">0</td>'))->toBe(1);
+
+    // Footer: awal 31; SO per tanggal 4/3/1; selisih 29/29/30.
     expect(substr_count($html, '<th class="num">31</th>'))->toBe(1)
         ->and($html)->toContain('<th class="num">4</th>')
-        ->toContain('<th class="num">7</th>')
-        ->toContain('<th class="num">8</th>')
-        ->toContain('<th class="num">29</th>');
+        ->toContain('<th class="num">3</th>')
+        ->toContain('<th class="num">1</th>')
+        ->toContain('<th class="num">29</th>')
+        ->toContain('<th class="num">30</th>');
+});
+
+/**
+ * Regresi opname #30: ketemu hanya di tanggal pertama periode, kolom
+ * tanggal berikutnya harus kosong — tidak terbawa kumulatif dan tidak
+ * menampilkan Selisih = Stock Awal walau belum ada scan di hari itu.
+ */
+it('rekap opname tidak membawa SO ke tanggal berikutnya', function () {
+    rekapDetail($this, 'REKAPNEXT-'.$this->uniq, $this->jenisA, '2026-12-26 08:00:00', 1);
+
+    $html = rekapPrintHtml($this, ['jenis_id' => $this->jenisA->jenis_id]);
+
+    expect($html)->toContain('<td class="num">1</td>') // SO 26/12 saja
+        ->toContain('<td class="num">30</td>'); // selisih 26/12: 31-1
+
+    // Baris A saja: SO 27/28 kosong + selisih 27/28 kosong = 4 sel td kosong.
+    expect(substr_count($html, '<td class="num"></td>'))->toBe(4)
+        // Footer: SO & selisih 27/28 kosong = 4 sel th kosong.
+        ->and(substr_count($html, '<th class="num"></th>'))->toBe(4);
 });
 
 it('rekap opname filter jenis hanya menampilkan jenis tersebut', function () {
