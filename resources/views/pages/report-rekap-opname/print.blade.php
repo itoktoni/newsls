@@ -70,11 +70,11 @@
             <h3>RUMAH SAKIT : {{ $opname->hasRs?->rs_nama ?? 'Semua Rumah Sakit' }}</h3>
             <h3>OPNAME : #{{ $opname->opname_id }} {{ $opname->opname_nama }}</h3>
             <h3>Periode : {{ formatDate($opname->opname_mulai) ?? '-' }} - {{ formatDate($opname->opname_selesai) ?? '-' }}</h3>
-            <h3>Stock Awal : Parstock RS saat capture (dibekukan di opname_stock_awal) — SO per tanggal kolom (ketemu pada tanggal itu saja), Selisih = Stock Awal - SO tanggal itu; kosong bila tidak ada ketemu pada tanggal itu</h3>
+            <h3>Stock Awal : Parstock RS saat capture. SO per tanggal, Selisih = Stock Awal - SO.</h3>
         </td>
-        <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
+        <td style="width:60px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
-            <img src="{{ $logoUrl }}" alt="Logo" style="display:block;margin-left:auto;width:90px;max-width:90px;height:auto;max-height:60px;object-fit:contain;">
+            <img src="{{ $logoUrl }}" alt="Logo" height="40">
             @endif
         </td>
     </tr>
