@@ -23,10 +23,9 @@ class ReportOpnameHilangController extends Controller
     {
         set_time_limit(0);
         $opname = $this->reportOpname($request);
-        $details = $this->reportDetails($opname)
-            ->filter(fn ($r) => (int) $r->opname_detail_ketemu === 0
-                && $r->opname_detail_transaksi === TransactionType::BERSIH)
-            ->values();
+        $details = $this->reportDetails($opname, fn ($q) => $q
+            ->where('opname_detail_ketemu', 0)
+            ->where('opname_detail_transaksi', TransactionType::BERSIH));
 
         return view('pages.report-opname-hilang.print', $this->reportShare([
             'opname' => $opname,
@@ -39,10 +38,9 @@ class ReportOpnameHilangController extends Controller
     {
         set_time_limit(0);
         $opname = $this->reportOpname($request);
-        $details = $this->reportDetails($opname)
-            ->filter(fn ($r) => (int) $r->opname_detail_ketemu === 0
-                && $r->opname_detail_transaksi === TransactionType::BERSIH)
-            ->values();
+        $details = $this->reportDetails($opname, fn ($q) => $q
+            ->where('opname_detail_ketemu', 0)
+            ->where('opname_detail_transaksi', TransactionType::BERSIH));
 
         return $this->reportExport('pages.report-opname-hilang.print', [
             'opname' => $opname,

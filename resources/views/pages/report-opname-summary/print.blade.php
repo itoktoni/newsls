@@ -89,39 +89,7 @@
     <a class="btn btn-export" href="{{ route('report-opname-summary.getExportExcel', request()->query()) }}">Export Excel</a>
 </div>
 
-@php
-    $logoUrl = \App\Models\WebsiteSetting::fileUrl(config('website.logo'));
-
-    $data = $details->sortBy('opname_detail_waktu')->values();
-    $map = $data->mapToGroups(fn ($item) => [formatDate($item->opname_detail_waktu) => $item]);
-
-    // andalan data.blade.php:
-    // tembak_so = ketemu 1 && transaksi != 0
-    // hilang_rs = ketemu 0 && BERSIH
-    // hilang_warehouse = ketemu 0 && transaksi != BERSIH
-    $tembakSo = fn ($rows) => $rows
-        ->where('opname_detail_ketemu', 1)
-        ->where('opname_detail_transaksi', '!=', 0)
-        ->count();
-    $hilangRs = fn ($rows) => $rows
-        ->where('opname_detail_ketemu', 0)
-        ->where('opname_detail_transaksi', \App\Enums\TransactionType::BERSIH)
-        ->count();
-    $hilangWh = fn ($rows) => $rows
-        ->where('opname_detail_ketemu', 0)
-        ->where('opname_detail_transaksi', '!=', \App\Enums\TransactionType::BERSIH)
-        ->count();
-
-    $subTembak = $tembakSo($data);
-    $subHilangRs = $hilangRs($data);
-    $subHilangWh = $hilangWh($data);
-    $registerCount = $register ?? $data->whereNotNull('opname_detail_transaksi')->count();
-
-    $grandTotal = 0;
-    foreach ($map as $rows) {
-        $grandTotal += $tembakSo($rows) + $hilangRs($rows) + $hilangWh($rows);
-    }
-@endphp
+@php($logoUrl = \App\Models\WebsiteSetting::fileUrl(config('website.logo')))
 
 <table class="header">
     <tr>
@@ -154,11 +122,11 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($map as $key => $rows)
+                    @forelse($days as $day)
                     <tr>
                         <td>{{ $loop->iteration }}</td>
-                        <td>{{ $key ?? '' }}</td>
-                        <td class="num">{{ $tembakSo($rows) }}</td>
+                        <td>{{ $day->label ?? '' }}</td>
+                        <td class="num">{{ $day->tembak }}</td>
                     </tr>
                     @empty
                     <tr><td colspan="3" style="text-align:center;">Tidak ada data.</td></tr>
@@ -186,7 +154,7 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td class="num">{{ $registerCount }}</td>
+                        <td class="num">{{ $register }}</td>
                         <td class="num">{{ $subTembak }}</td>
                         <td class="num">{{ $subHilangRs }}</td>
                         <td class="num">{{ $subHilangWh }}</td>
@@ -201,11 +169,11 @@
     <div class="mobile-only">
         <p class="section-title">Scan Linen Saat SO</p>
         <div class="day-cards">
-            @forelse($map as $key => $rows)
+            @forelse($days as $day)
             <div class="day-card">
                 <div class="row">
-                    <span class="label">{{ $loop->iteration }} Â· {{ $key ?? '' }}</span>
-                    <span class="value">{{ $tembakSo($rows) }}</span>
+                    <span class="label">{{ $loop->iteration }} Â· {{ $day->label ?? '' }}</span>
+                    <span class="value">{{ $day->tembak }}</span>
                 </div>
             </div>
             @empty
@@ -225,7 +193,7 @@
                 <div class="kpi-card">
                     <div class="row" style="display:block;">
                         <p class="label">Total Register</p>
-                        <p class="value">{{ $registerCount }}</p>
+                        <p class="value">{{ $register }}</p>
                     </div>
                 </div>
                 <div class="kpi-card">

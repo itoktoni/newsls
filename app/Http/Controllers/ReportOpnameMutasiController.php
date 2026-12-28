@@ -2,13 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\BuildsOpnameReports;
-use App\Models\DetailLinen;
-use App\Models\OpnameDetail;
-use App\Models\Transaksi;
 use App\Enums\LinenStatusEnum;
+use App\Http\Controllers\Concerns\BuildsOpnameReports;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Report Opname Mutasi — ringkasan mutasi per hari selama periode opname
@@ -70,21 +68,35 @@ class ReportOpnameMutasiController extends Controller
         $mulai = Carbon::parse($opname->opname_mulai)->startOfDay();
         $selesai = Carbon::parse($opname->opname_selesai)->startOfDay();
 
-        $details = OpnameDetail::query()
+        // Agregasi per hari di DB (GROUP BY DATE(waktu)) — dulu semua
+        // baris dimuat lalu dihitung di PHP. register per grup = total
+        // per hari itu; grup waktu NULL ikut register tapi tak masuk
+        // kolom hari mana pun (sama seperti perilaku lama).
+        $perHari = DB::table('opname_detail')
             ->where('opname_detail_id_opname', $opname->opname_id)
-            ->get(['opname_detail_waktu', 'opname_detail_transaksi', 'opname_detail_proses', 'opname_detail_ketemu']);
+            ->selectRaw(
+                'DATE(opname_detail_waktu) as tgl,
+                SUM(opname_detail_transaksi IS NOT NULL) as register,
+                SUM(opname_detail_ketemu = 1 AND opname_detail_transaksi = ?) as scan,
+                SUM(opname_detail_ketemu = 1 AND opname_detail_proses IN (?, ?, ?, ?)) as proses',
+                [LinenStatusEnum::BERSIH, ...self::PROSES_BERJALAN]
+            )
+            ->groupByRaw('DATE(opname_detail_waktu)')
+            ->get()
+            ->keyBy(fn ($row) => $row->tgl ?? '');
 
-        $register = $details->whereNotNull('opname_detail_transaksi')->count();
-        $perHari = $details->groupBy(fn ($row) => $row->opname_detail_waktu
-            ? Carbon::parse($row->opname_detail_waktu)->format('Y-m-d')
-            : '');
+        $register = (int) $perHari->sum('register');
 
-        $berchip = Transaksi::query()
-            ->whereBetween('transaksi_created_at', [$mulai, $selesai->copy()->endOfDay()])
-            ->whereNotIn('transaksi_rfid', DetailLinen::query()->select('detail_rfid'))
-            ->get(['transaksi_created_at'])
-            ->groupBy(fn ($row) => Carbon::parse($row->transaksi_created_at)->format('Y-m-d'))
-            ->map->count();
+        // Berchip: anti-join ke detail_linen (PK unik, tanpa fan-out),
+        // dihitung per hari di DB — dulu semua timestamp dimuat ke PHP.
+        $berchip = DB::table('transaksi')
+            ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'transaksi.transaksi_rfid')
+            ->whereBetween('transaksi.transaksi_created_at', [$mulai, $selesai->copy()->endOfDay()])
+            ->whereNotNull('transaksi.transaksi_rfid')
+            ->whereNull('detail_linen.detail_rfid')
+            ->selectRaw('DATE(transaksi.transaksi_created_at) as tgl, COUNT(*) as total')
+            ->groupByRaw('DATE(transaksi.transaksi_created_at)')
+            ->pluck('total', 'tgl');
 
         $rows = [];
         $no = 1;
@@ -92,15 +104,11 @@ class ReportOpnameMutasiController extends Controller
 
         for ($hari = $mulai->copy(); $hari->lte($selesai); $hari->addDay()) {
             $key = $hari->format('Y-m-d');
-            $harian = $perHari->get($key) ?? collect();
+            $harian = $perHari->get($key);
 
-            $scan = $harian->where('opname_detail_ketemu', 1)
-                ->where('opname_detail_transaksi', LinenStatusEnum::BERSIH)
-                ->count();
-            $proses = $harian->where('opname_detail_ketemu', 1)
-                ->whereIn('opname_detail_proses', self::PROSES_BERJALAN)
-                ->count();
-            $total = $harian->whereNotNull('opname_detail_transaksi')->count();
+            $scan = (int) ($harian->scan ?? 0);
+            $proses = (int) ($harian->proses ?? 0);
+            $total = (int) ($harian->register ?? 0);
 
             $saldo = $saldo === null ? $register - $scan : $saldo - $scan;
 

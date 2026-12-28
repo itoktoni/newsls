@@ -6,7 +6,9 @@ use App\Models\Opname;
 use App\Models\OpnameDetail;
 use App\Models\User;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -42,18 +44,67 @@ trait BuildsOpnameReports
         return Opname::with('hasRs')->findOrFail((int) $request->input('opname_id'));
     }
 
-    protected function reportDetails(Opname $opname)
+    protected function reportDetails(Opname $opname, ?Closure $constraint = null)
     {
-        return OpnameDetail::query()
+        // Eager-load hanya relasi yang benar-benar ditampilkan report
+        // per-baris (Detail/Hilang); hasBahan tidak dipakai view mana pun.
+        // $constraint mendorong filter (mis. hilang) ke SQL, bukan filter
+        // Collection sesudah semua baris terhidrasi.
+        $query = OpnameDetail::query()
             ->with([
                 'hasView.hasJenis',
                 'hasView.hasRuangan',
                 'hasView.hasRs',
-                'hasView.hasBahan',
             ])
             ->where('opname_detail_id_opname', $opname->opname_id)
-            ->orderBy('opname_detail_rfid')
-            ->get();
+            ->orderBy('opname_detail_rfid');
+
+        if ($constraint !== null) {
+            $query->where($constraint);
+        }
+
+        return $query->get();
+    }
+
+    /**
+     * Agregat Summary per tanggal waktu: satu baris per DATE(waktu)
+     * (termasuk grup waktu NULL) — view hanya butuh hitungan ini,
+     * bukan seluruh baris opname_detail.
+     *
+     * @return array{days: Collection, register: int, subTembak: int, subHilangRs: int, subHilangWh: int, grandTotal: int}
+     */
+    protected function reportSummaryAggregate(Opname $opname): array
+    {
+        $rows = DB::table('opname_detail')
+            ->where('opname_detail_id_opname', (int) $opname->opname_id)
+            ->selectRaw(
+                "DATE(opname_detail_waktu) as tgl,
+                SUM(opname_detail_transaksi IS NOT NULL) as register,
+                SUM(opname_detail_ketemu = 1 AND opname_detail_transaksi IS NOT NULL AND opname_detail_transaksi <> '' AND opname_detail_transaksi <> '0') as tembak,
+                SUM(opname_detail_ketemu = 0 AND opname_detail_transaksi = 'BERSIH') as hilang_rs,
+                SUM(opname_detail_ketemu = 0 AND (opname_detail_transaksi IS NULL OR opname_detail_transaksi <> 'BERSIH')) as hilang_wh"
+            )
+            ->groupByRaw('DATE(opname_detail_waktu)')
+            ->orderByRaw('DATE(opname_detail_waktu) asc')
+            ->get()
+            ->map(function ($r) {
+                return (object) [
+                    'label' => $r->tgl ? Carbon::parse($r->tgl)->format('d/m/Y') : null,
+                    'tembak' => (int) $r->tembak,
+                    'register' => (int) $r->register,
+                    'hilangRs' => (int) $r->hilang_rs,
+                    'hilangWh' => (int) $r->hilang_wh,
+                ];
+            });
+
+        return [
+            'days' => $rows,
+            'register' => (int) $rows->sum('register'),
+            'subTembak' => (int) $rows->sum('tembak'),
+            'subHilangRs' => (int) $rows->sum('hilangRs'),
+            'subHilangWh' => (int) $rows->sum('hilangWh'),
+            'grandTotal' => (int) $rows->sum(fn ($r) => $r->tembak + $r->hilangRs + $r->hilangWh),
+        ];
     }
 
     /**

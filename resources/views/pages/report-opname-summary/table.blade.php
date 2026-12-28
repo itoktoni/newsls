@@ -7,33 +7,6 @@
         ])
 
         @isset($opname)
-        @php
-            $rows = $details->sortBy('opname_detail_waktu')->values();
-            $map = $rows->mapToGroups(fn ($item) => [formatDate($item->opname_detail_waktu) => $item]);
-
-            $tembakSo = fn ($list) => $list
-                ->where('opname_detail_ketemu', 1)
-                ->where('opname_detail_transaksi', '!=', 0)
-                ->count();
-            $hilangRs = fn ($list) => $list
-                ->where('opname_detail_ketemu', 0)
-                ->where('opname_detail_transaksi', \App\Enums\TransactionType::BERSIH)
-                ->count();
-            $hilangWh = fn ($list) => $list
-                ->where('opname_detail_ketemu', 0)
-                ->where('opname_detail_transaksi', '!=', \App\Enums\TransactionType::BERSIH)
-                ->count();
-
-            $subTembak = $tembakSo($rows);
-            $subHilangRs = $hilangRs($rows);
-            $subHilangWh = $hilangWh($rows);
-            $registerCount = $register ?? $rows->whereNotNull('opname_detail_transaksi')->count();
-
-            $grandTotal = 0;
-            foreach ($map as $dayRows) {
-                $grandTotal += $tembakSo($dayRows) + $hilangRs($dayRows) + $hilangWh($dayRows);
-            }
-        @endphp
 
         <div>
             <h2 class="text-sm font-bold uppercase tracking-wide text-on-surface-variant mb-2">Scan Linen Saat SO</h2>
@@ -45,11 +18,11 @@
                 </x-slot:head>
 
                 <x-slot:body>
-                    @forelse($map as $key => $dayRows)
+                    @forelse($days as $day)
                     <tr>
                         <td>{{ $loop->iteration }}</td>
-                        <td>{{ $key ?? '' }}</td>
-                        <td class="text-right font-semibold">{{ $tembakSo($dayRows) }}</td>
+                        <td>{{ $day->label ?? '' }}</td>
+                        <td class="text-right font-semibold">{{ $day->tembak }}</td>
                     </tr>
                     @empty
                     <tr>
@@ -64,14 +37,14 @@
 
                 <x-slot:mobile>
                     <div class="p-3 space-y-3">
-                        @forelse($map as $key => $dayRows)
+                        @forelse($days as $day)
                         <div class="border border-outline-variant rounded-xl p-4 bg-surface-container-lowest shadow-sm">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="text-[10px] text-on-surface-variant uppercase tracking-wide">Hari ke-{{ $loop->iteration }}</p>
-                                    <p class="text-sm font-bold text-on-surface truncate">{{ $key ?? '-' }}</p>
+                                    <p class="text-sm font-bold text-on-surface truncate">{{ $day->label ?? '-' }}</p>
                                 </div>
-                                <p class="text-lg font-bold text-primary shrink-0">{{ $tembakSo($dayRows) }}</p>
+                                <p class="text-lg font-bold text-primary shrink-0">{{ $day->tembak }}</p>
                             </div>
                         </div>
                         @empty
@@ -101,7 +74,7 @@
 
                 <x-slot:body>
                     <tr>
-                        <td class="text-right font-semibold">{{ $registerCount }}</td>
+                        <td class="text-right font-semibold">{{ $register }}</td>
                         <td class="text-right font-semibold">{{ $subTembak }}</td>
                         <td class="text-right font-semibold">{{ $subHilangRs }}</td>
                         <td class="text-right font-semibold">{{ $subHilangWh }}</td>
@@ -114,7 +87,7 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div class="border border-outline-variant rounded-xl p-4 bg-surface-container-lowest shadow-sm">
                                 <p class="text-[10px] text-on-surface-variant uppercase tracking-wide mb-0.5">Total Register</p>
-                                <p class="text-lg font-bold text-on-surface">{{ $registerCount }}</p>
+                                <p class="text-lg font-bold text-on-surface">{{ $register }}</p>
                             </div>
                             <div class="border border-outline-variant rounded-xl p-4 bg-surface-container-lowest shadow-sm">
                                 <p class="text-[10px] text-on-surface-variant uppercase tracking-wide mb-0.5">Total Scan Linen</p>
