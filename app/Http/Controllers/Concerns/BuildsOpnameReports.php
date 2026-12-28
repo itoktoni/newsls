@@ -76,7 +76,7 @@ trait BuildsOpnameReports
      *
      * @return array{dates: string[], linens: array<int,string>, saParstock: array<int,?int>, so: array<int,array<string,int>>}
      */
-    protected function reportRekapMatrix($details, ?Opname $opname = null, ?int $jenisId = null): array
+    protected function reportRekapMatrix(?Opname $opname = null, ?int $jenisId = null): array
     {
         $linens = [];
         $saParstock = [];
@@ -134,18 +134,43 @@ trait BuildsOpnameReports
                 });
         }
 
-        foreach ($details as $row) {
-            $view = $row->hasView;
-            $rowJenisId = (int) ($view?->detail_id_jenis ?? 0);
-            if ($jenisId !== null && $rowJenisId !== $jenisId) {
-                continue;
-            }
-            $linens[$rowJenisId] = $view?->hasJenis?->jenis_nama ?? 'Belum teregister';
-            $saParstock[$rowJenisId] ??= null;
-            if ((int) $row->opname_detail_ketemu === 1 && ! empty($row->opname_detail_waktu)) {
-                $key = Carbon::parse($row->opname_detail_waktu)->format('Y-m-d');
-                $soPerDay[$rowJenisId][$key] = ($soPerDay[$rowJenisId][$key] ?? 0) + 1;
-            }
+        // Agregasi di DB, bukan ->get() semua baris opname_detail: opname
+        // besar = puluhan ribu RFID x relasi -> memory_limit jebol (fatal
+        // 128M di produksi). Hasil agregasi hanya per jenis x tanggal.
+        if ($opname !== null) {
+            $base = fn () => DB::table('opname_detail')
+                ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'opname_detail.opname_detail_rfid')
+                ->where('opname_detail.opname_detail_id_opname', (int) $opname->opname_id)
+                ->when($jenisId !== null, fn ($q) => $q->where('detail_linen.detail_id_jenis', $jenisId));
+
+            // Jenis yang muncul di capture (termasuk tidak ketemu) agar
+            // barisnya tampil walau tak ada di snapshot/pivot.
+            // RFID yatim (tanpa detail_linen) -> jenis 0 'Belum teregister'.
+            $base()
+                ->leftJoin('jenis_linen', 'jenis_linen.jenis_id', '=', 'detail_linen.detail_id_jenis')
+                ->select('detail_linen.detail_id_jenis as jenis_id', 'jenis_linen.jenis_nama')
+                ->groupBy('detail_linen.detail_id_jenis', 'jenis_linen.jenis_nama')
+                ->get()
+                ->each(function ($p) use (&$linens, &$saParstock) {
+                    $id = (int) ($p->jenis_id ?? 0);
+                    $linens[$id] = $p->jenis_nama ?? 'Belum teregister';
+                    $saParstock[$id] ??= null;
+                });
+
+            // SO per tanggal: ketemu=1 saja, dikelompokkan DATE(waktu).
+            $base()
+                ->where('opname_detail_ketemu', 1)
+                ->whereNotNull('opname_detail.opname_detail_waktu')
+                ->select(
+                    DB::raw('COALESCE(detail_linen.detail_id_jenis, 0) as jenis_id'),
+                    DB::raw('DATE(opname_detail.opname_detail_waktu) as tgl'),
+                    DB::raw('COUNT(*) as total'),
+                )
+                ->groupBy(DB::raw('COALESCE(detail_linen.detail_id_jenis, 0)'), DB::raw('DATE(opname_detail.opname_detail_waktu)'))
+                ->get()
+                ->each(function ($p) use (&$soPerDay) {
+                    $soPerDay[(int) $p->jenis_id][(string) $p->tgl] = (int) $p->total;
+                });
         }
 
         asort($linens);

@@ -39,13 +39,13 @@ class ReportRekapOpnameController extends Controller
     private function rekapData(Request $request): array
     {
         $opname = $this->reportOpname($request);
-        $details = $this->reportDetails($opname);
         $jenisId = $request->input('jenis_id');
-        $matrix = $this->reportRekapMatrix($details, $opname, ! empty($jenisId) ? (int) $jenisId : null);
+        // Matriks dihitung agregasi DB per jenis x tanggal — print tidak
+        // lagi memuat seluruh baris opname_detail ke memori.
+        $matrix = $this->reportRekapMatrix($opname, ! empty($jenisId) ? (int) $jenisId : null);
 
         return [
             'opname' => $opname,
-            'details' => $details,
             'dates' => $matrix['dates'],
             'linens' => $matrix['linens'],
             'saParstock' => $matrix['saParstock'],
