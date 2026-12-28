@@ -67,8 +67,11 @@ class ReportHilangLinenController extends Controller
             ? Rs::where('rs_id', $validated['rs_id'])->first()
             : null;
 
+        // ponytail: hilangBaseQuery TIDAK join outstanding — ORDER BY kolom
+        // outstanding.* di sini error 42S22 di prod (17 Des). Urutkan kolom
+        // yang memang ada di query, sama seperti getPrint().
         $data = $this->hilangBaseQuery($validated)
-            ->orderBy('outstanding.outstanding_hilang_created_at')
+            ->orderBy('detail_linen.detail_updated_at')
             ->get();
 
         $filename = 'stagnan-rs-'.now()->format('Ymd-His').'.xls';

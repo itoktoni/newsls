@@ -13,8 +13,10 @@ use App\Models\Rs;
 use App\Models\Transaksi;
 use App\Models\TransaksiMaster;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Plugins\Notes;
 use Throwable;
@@ -55,21 +57,101 @@ class GroupingController extends Controller
 
     public function show(string $rfid)
     {
+
         $rfid = trim($rfid);
 
         if ($rfid === '') {
             return Notes::error(null, 'RFID tidak boleh kosong');
         }
 
+        $prevIsolation = null;
         try {
+            // Transaksi grouping di READ COMMITTED (bukan lock eksplisit):
+            // REPEATABLE READ memasang gap lock pada insert/update baris yang
+            // belum ada — itu bahan baku deadlock 1213 di insert outstanding
+            // (log prod: semua deadlock dari storeNewStay) dan snapshot basi
+            // penyebab 1020 di cabang update. Di READ COMMITTED hanya baris
+            // yang benar-benar disentuh yang dikunci; request lain tetap
+            // jalan paralel dan hanya bentrok tulis sungguhan yang menunggu
+            // commit lawan (transaksi grouping selesai dalam mili-detik).
+            // Isolation sesi dikembalikan di finally.
+            // Nama variabel beda antar versi: MySQL 8 transaction_isolation,
+            // MariaDB lama tx_isolation. Gagal baca isolation BUKAN error
+            // grouping — prevIsolation tetap default REPEATABLE READ dan
+            // SET di bawah juga dibungkus try terpisah.
+            $prevIsolation = 'REPEATABLE READ';
+            foreach (['transaction_isolation', 'tx_isolation'] as $isoVar) {
+                try {
+                    $row = DB::selectOne("SELECT @@SESSION.{$isoVar} AS iso");
+                    $iso = strtoupper(str_replace('-', ' ', (string) ($row->iso ?? '')));
+                    if (in_array($iso, ['REPEATABLE READ', 'READ COMMITTED', 'READ UNCOMMITTED', 'SERIALIZABLE'], true)) {
+                        $prevIsolation = $iso;
+                    }
+                    break;
+                } catch (\Throwable $ignored) {
+                }
+            }
+            try {
+                DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            } catch (\Throwable $ignored) {
+            }
+
             // ponytail: DB::transaction = commit/rollback otomatis — gagal di
             // tengah (termasuk log activity) me-rollback semuanya, tanpa
             // begin/commit manual yang rawan lupa rollback di cabang baru.
-            $resource = DB::transaction(fn () => $this->process($rfid));
+            //
+            // TANPA lock dan TANPA menunggu siapa pun: bila transaksi ini
+            // kalah konkurensi (deadlock 1213 / lock timeout 1205 / record
+            // changed 1020 / duplicate key 1062 saat insert outstanding),
+            // transaksi yang menang sudah commit dan ter-rollback total di
+            // sini — jalankan SATU kali rerun fresh. Rerun membaca state
+            // terbaru: outstanding sudah ada → jalur update (bukan insert
+            // tabrakan), transaksi hari ini sudah ada → tidak dibuat dobel.
+            // Hasilnya respons SUKSES seperti request pertama, bukan error,
+            // dan tidak ada yang menunggu lock. Rerun yang kalah lagi jatuh
+            // ke catch di bawah dan di-return pendek sebagai dilewati.
+            try {
+                $resource = DB::transaction(fn () => $this->process($rfid));
+            } catch (QueryException $e) {
+                if (! self::isConcurrencyLoser($e) && ! self::isDuplicateKey($e)) {
+                    throw $e;
+                }
+                Log::warning('Grouping kalah konkurensi sekali, rerun fresh tanpa lock: '.$rfid);
+                $resource = DB::transaction(fn () => $this->process($rfid));
+            }
         } catch (ModelNotFoundException $e) {
             return Notes::error($rfid, 'RFID '.$rfid.' tidak ditemukan');
         } catch (GroupingTooSoonException $e) {
             return Notes::error($rfid, $e->getMessage());
+        } catch (QueryException $e) {
+            // Konflik konkurensi antar-transaksi: deadlock / lock wait timeout
+            // (SQLSTATE 40001, driver 1213/1205), "Record has changed since
+            // last read" (HY000/1020), atau duplicate key (23000/1062).
+            // Titik ini hanya tercapai bila rerun fresh SATU kali di atas
+            // ikut kalah — bukan jalur normal. Baru di sini request
+            // digagalkan dan langsung di-return pendek, tanpa report()
+            // sebagai ERROR (contention normal, bukan kegagalan sistem).
+            // Desktop membaca pesan ini sebagai "sudah diproses di perangkat
+            // lain": tag dilewati, tidak di-retry, antrean lanjut.
+            if (self::isConcurrencyLoser($e) || self::isDuplicateKey($e)) {
+                Log::warning('Grouping konflik konkurensi setelah rerun, tag dilewati (sudah diproses device lain): '.$rfid);
+
+                return Notes::error($rfid, 'Tag sudah diproses di perangkat lain — dilewati.');
+            }
+
+            report($e);
+            if ((int) $e->getCode() === 23000) {
+                if (config('app.debug')) {
+                    $message = explode('for key', $e->getMessage());
+                    $clean = str_replace('SQLSTATE[23000]: Integrity constraint violation: 1062', 'RFID', $message[0] ?? $e->getMessage());
+
+                    return Notes::error($clean);
+                }
+
+                return Notes::error($rfid, 'RFID sudah terdaftar.');
+            }
+
+            return Notes::error($rfid, config('app.debug') ? $e->getMessage() : 'Terjadi kesalahan pada server.');
         } catch (Throwable $e) {
             report($e);
             if ((int) $e->getCode() === 23000) {
@@ -84,10 +166,55 @@ class GroupingController extends Controller
             }
 
             return Notes::error($rfid, config('app.debug') ? $e->getMessage() : 'Terjadi kesalahan pada server.');
+        } finally {
+            if ($prevIsolation) {
+                $iso = strtoupper(str_replace('-', ' ', $prevIsolation));
+                if (! in_array($iso, ['REPEATABLE READ', 'READ COMMITTED', 'READ UNCOMMITTED', 'SERIALIZABLE'], true)) {
+                    $iso = 'REPEATABLE READ';
+                }
+                try {
+                    DB::statement("SET SESSION TRANSACTION ISOLATION LEVEL {$iso}");
+                } catch (\Throwable $ignored) {
+                }
+            }
         }
 
         // Desktop GroupingDAO expects raw object (bukan envelope Notes).
         return response()->json($resource);
+    }
+
+    /**
+     * True bila exception adalah konflik konkurensi yang membuat transaksi
+     * ini kalah dari transaksi lain: deadlock (SQLSTATE 40001 / driver 1213),
+     * lock wait timeout (driver 1205), atau record changed since last read
+     * (SQLSTATE HY000 / driver 1020 — baris outstanding berubah setelah
+     * snapshot transaksi ini dibaca). Bukan error sistem.
+     */
+    private static function isConcurrencyLoser(QueryException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? null;
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return $sqlState === '40001'
+            || in_array($driverCode, [1213, 1205, 1020], true)
+            || str_contains($e->getMessage(), 'Deadlock found')
+            || str_contains($e->getMessage(), 'Lock wait timeout exceeded')
+            || str_contains($e->getMessage(), 'Record has changed since last read');
+    }
+
+    /**
+     * True bila exception adalah duplicate key (SQLSTATE 23000 / driver 1062)
+     * — di grouping berarti baris outstanding/transaksi/master yang sama
+     * baru saja dibuat transaksi lain lebih dulu.
+     */
+    private static function isDuplicateKey(QueryException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? null;
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return $sqlState === '23000'
+            || $driverCode === 1062
+            || str_contains($e->getMessage(), 'Duplicate entry');
     }
 
     /**
@@ -140,6 +267,13 @@ class GroupingController extends Controller
         // Format ganda: handheld RWDev kirim hex mentah ("4430..."), R700 +
         // DB pakai teks ASCII ("D000..."). Cari bentuk persis dulu, lalu
         // bentuk alternatif — tulis/balas selalu pakai bentuk tersimpan.
+        // TANPA lockForUpdate (sengaja): request yang kalah tidak boleh
+        // MENUNGGU request lain selesai — itu terasa seperti hang/not
+        // responding di desktop. Dua device men-scan RFID yang sama
+        // bersamaan → insert outstanding tabrakan → MariaDB langsung
+        // memilih korban deadlock (1213) atau duplicate key; show()
+        // menjalankan satu rerun fresh (state terbaru → jalur update),
+        // bukan menunggu dan bukan me-return error.
         $detail = DetailLinen::with(['hasRs', 'hasRuangan', 'hasJenis', 'hasBahan', 'hasSupplier'])
             ->where('detail_rfid', $rfid)
             ->first();

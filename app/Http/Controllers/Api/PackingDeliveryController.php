@@ -13,8 +13,10 @@ use App\Models\Ruangan;
 use App\Models\User;
 use App\Support\DashboardCache;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Plugins\Notes;
@@ -268,6 +270,20 @@ class PackingDeliveryController extends Controller
             return Notes::data($report);
         } catch (\Throwable $th) {
             DB::rollBack();
+
+            // Konflik konkurensi (deadlock 1213 / lock timeout 1205 / record
+            // changed 1020): batch ini kalah dari device lain yang lebih
+            // dulu commit untuk tag yang sama. Digagalkan saja dan langsung
+            // di-return — tanpa retry, tanpa report() ERROR. Desktop
+            // menampilkan pesan ini apa adanya (grid tidak dikosongkan);
+            // operator menekan lagi dan tag yang sudah ter-proses akan
+            // ditolak validasi dengan namanya.
+            if ($th instanceof QueryException && self::isConcurrencyLoser($th)) {
+                Log::warning('Packing konflik konkurensi, batch digagalkan (sudah diproses device lain): '.count($input['rfids']).' RFID, rs='.$input['rsId']);
+
+                return Notes::error('Packing sudah diproses di perangkat lain — coba lagi.');
+            }
+
             report($th);
 
             return Notes::error(config('app.debug') ? $th->getMessage() : 'Terjadi kesalahan pada server.');
@@ -550,6 +566,19 @@ class PackingDeliveryController extends Controller
             return Notes::data($report);
         } catch (\Throwable $th) {
             DB::rollBack();
+
+            // Sama seperti packing: konflik konkurensi (deadlock 1213 / lock
+            // timeout 1205 / record changed 1020 di outstanding/detail_linen/
+            // bersih) berarti batch delivery ini kalah dari device lain yang
+            // men-DO tag yang sama lebih dulu. Digagalkan saja, langsung
+            // di-return — tanpa retry, tanpa report() ERROR, tanpa lock yang
+            // membuat request menunggu (terasa hang di desktop).
+            if ($th instanceof QueryException && self::isConcurrencyLoser($th)) {
+                Log::warning('Delivery konflik konkurensi, batch digagalkan (sudah diproses device lain): '.count($input['rfids']).' RFID diminta, rs='.$input['rsId']);
+
+                return Notes::error('Delivery sudah diproses di perangkat lain — coba lagi.');
+            }
+
             report($th);
 
             return Notes::error(config('app.debug') ? $th->getMessage() : 'Terjadi kesalahan pada server.');
@@ -930,5 +959,26 @@ class PackingDeliveryController extends Controller
             'view_total' => $count,
             'view_status' => $transaksi,
         ]);
+    }
+
+    /**
+     * True bila exception adalah konflik konkurensi yang membuat transaksi
+     * ini kalah dari transaksi lain: deadlock (SQLSTATE 40001 / driver 1213),
+     * lock wait timeout (1205), atau record changed since last read
+     * (SQLSTATE HY000 / 1020 — snapshot REPEATABLE READ basi karena baris
+     * outstanding/detail_linen/bersih berubah oleh transaksi lain). Bukan
+     * error sistem — perlakuan: gagalkan request ini saja, langsung return,
+     * jangan retry, jangan menunggu lock.
+     */
+    private static function isConcurrencyLoser(QueryException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? null;
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return $sqlState === '40001'
+            || in_array($driverCode, [1213, 1205, 1020], true)
+            || str_contains($e->getMessage(), 'Deadlock found')
+            || str_contains($e->getMessage(), 'Lock wait timeout exceeded')
+            || str_contains($e->getMessage(), 'Record has changed since last read');
     }
 }
