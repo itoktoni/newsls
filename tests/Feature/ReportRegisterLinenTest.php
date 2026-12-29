@@ -57,7 +57,8 @@ function rptPrintHtml($test, array $params = []): string
     $res = $test->actingAs($test->admin)->get('report-register-linen/print?'.http_build_query($params));
     $res->assertOk();
 
-    return $res->getContent();
+    // getPrint streamed (data besar) — getContent() kosong untuk StreamedResponse.
+    return $res->streamedContent();
 }
 
 /**
@@ -76,8 +77,8 @@ it('report register tanpa filter menampilkan tiap RFID tepat satu baris', functi
 });
 
 /**
- * Filter RS = A: GROUP ikut (satu baris, daftar pemilik), FREE global
- * tidak ikut, dan tidak ada baris pemilik tunggal B yang nyasar.
+ * Filter RS = A: GROUP ikut (satu baris), FREE global tidak ikut,
+ * dan kolom RS hanya menulis A — pemilik lain (B) tidak ditulis.
  */
 it('report register filter RS hanya menampilkan baris milik atau dipegang RS itu', function () {
     $html = rptPrintHtml($this, ['rs_id' => $this->rsA->rs_id]);
@@ -86,9 +87,8 @@ it('report register filter RS hanya menampilkan baris milik atau dipegang RS itu
     expect(substr_count($html, $this->dedRfid))->toBe(1);
     expect($html)->not->toContain($this->freeRfid);
 
-    // Baris GROUP menampilkan daftar pemilik, bukan RS tunggal B.
-    expect($html)->toContain($this->rsA->rs_nama.', '.$this->rsB->rs_nama);
-    expect(substr_count($html, $this->rsB->rs_nama))->toBe(1);
+    // Filter A: B tidak muncul sama sekali (dulu: daftar "A, B").
+    expect($html)->not->toContain($this->rsB->rs_nama);
 });
 
 /**
