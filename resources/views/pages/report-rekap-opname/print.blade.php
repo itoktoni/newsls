@@ -133,7 +133,11 @@
 
 <table class="footer">
     <tr>
-        <td colspan="2"><p style="margin:0 0 8px;white-space:normal;">Selisih yang ditampilkan merupakan hasil perbandingan jumlah fisik linen yang ditemukan pada hari opname dengan saldo awal hasil Stock Validation. Perhitungan dilakukan setiap hari dan tidak diakumulasikan sebagai jumlah linen yang belum ditemukan selama periode SO.</p></td>
+        <td colspan="2">
+            <p style="margin:0;white-space:normal;"><strong>Selisih yang ditampilkan merupakan hasil perbandingan jumlah fisik linen yang ditemukan pada hari opname dengan saldo awal hasil Stock Validation.</strong></p>
+            <hr style="border:0;border-top:1px solid #000;margin:6px 0;">
+            <p style="margin:0 0 8px;white-space:normal;"><strong>Perhitungan dilakukan setiap hari dan tidak diakumulasikan sebagai jumlah linen yang belum ditemukan selama periode SO.</strong></p>
+        </td>
     </tr>
     <tr>
         <td colspan="2" class="print-date">{{ config('app.location') }}, {{ date('d F Y') }}</td>
