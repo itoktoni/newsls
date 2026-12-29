@@ -87,15 +87,15 @@ function rekapPrintHtml($test, array $params = []): string
 
 /**
  * Layout: Jenis | STOCK AWAL (sekali) | per tanggal SO + Selisih
- * (Stock Awal - SO tanggal itu). SO per tanggal saja (non-kumulatif):
+ * (SO - Stock Awal tanggal itu). SO per tanggal saja (non-kumulatif):
  * hanya ketemu yang bertanggal tepat pada kolom itu; tanggal tanpa
  * ketemu dikosongkan (bukan 0, bukan terbawa dari hari sebelumnya).
  * Periode 26–28/12/2026.
- * A: awal 31, ketemu h1=2 h2=2 h3=1 → SO 2/2/1, selisih 29/29/30.
+ * A: awal 31, ketemu h1=2 h2=2 h3=1 → SO 2/2/1, selisih -29/-29/-30.
  * B: awal NULL → '-', ketemu h2=1 → SO -/1/-, selisih -/'-'/-.
  * C: awal 0 tanpa detail → SO & selisih kosong semua tanggal.
  * D: tanpa pivot → awal '-', ketemu h1=2 → SO 2/-/- , selisih '-'.
- * Footer: awal 31; SO 4/3/1; selisih 29/29/30.
+ * Footer: awal 31; SO 4/3/1; selisih -29/-29/-30.
  */
 it('rekap opname menampilkan stock awal sekali dan SO selisih per tanggal', function () {
     $u = $this->uniq;
@@ -131,13 +131,13 @@ it('rekap opname menampilkan stock awal sekali dan SO selisih per tanggal', func
     expect(substr_count($html, $this->jenisC->jenis_nama))->toBe(1);
     expect(substr_count($html, $this->jenisD->jenis_nama))->toBe(1);
 
-    // A: stock awal 31, SO per hari 2/2/1, selisih 29/29/30
-    // (31 - SO hari itu; tidak kumulatif).
+    // A: stock awal 31, SO per hari 2/2/1, selisih -29/-29/-30
+    // (SO hari itu - 31; tidak kumulatif).
     expect($html)->toContain('<td class="num">31</td>')
-        ->toContain('<td class="num">29</td>')
-        ->toContain('<td class="num">30</td>')
-        ->not->toContain('<td class="num">27</td>')
-        ->not->toContain('<td class="num">26</td>');
+        ->toContain('<td class="num">-29</td>')
+        ->toContain('<td class="num">-30</td>')
+        ->not->toContain('<td class="num">-27</td>')
+        ->not->toContain('<td class="num">-26</td>');
 
     // '-' hanya: stock awal B & D (2) + selisih B h2 & D h1 (2) = 4.
     // Hari tanpa ketemu untuk jenis itu kosong, bukan '-'/0/terbawa.
@@ -149,13 +149,13 @@ it('rekap opname menampilkan stock awal sekali dan SO selisih per tanggal', func
     // C: stock awal 0 tampil sekali (satu-satunya sel 0 di tbody).
     expect(substr_count($html, '<td class="num">0</td>'))->toBe(1);
 
-    // Footer: awal 31; SO per tanggal 4/3/1; selisih 29/29/30.
+    // Footer: awal 31; SO per tanggal 4/3/1; selisih -29/-29/-30.
     expect(substr_count($html, '<th class="num">31</th>'))->toBe(1)
         ->and($html)->toContain('<th class="num">4</th>')
         ->toContain('<th class="num">3</th>')
         ->toContain('<th class="num">1</th>')
-        ->toContain('<th class="num">29</th>')
-        ->toContain('<th class="num">30</th>');
+        ->toContain('<th class="num">-29</th>')
+        ->toContain('<th class="num">-30</th>');
 });
 
 /**
@@ -169,7 +169,7 @@ it('rekap opname tidak membawa SO ke tanggal berikutnya', function () {
     $html = rekapPrintHtml($this, ['jenis_id' => $this->jenisA->jenis_id]);
 
     expect($html)->toContain('<td class="num">1</td>') // SO 26/12 saja
-        ->toContain('<td class="num">30</td>'); // selisih 26/12: 31-1
+        ->toContain('<td class="num">-30</td>'); // selisih 26/12: 1-31
 
     // Baris A saja: SO 27/28 kosong + selisih 27/28 kosong = 4 sel td kosong.
     expect(substr_count($html, '<td class="num"></td>'))->toBe(4)

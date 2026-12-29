@@ -122,7 +122,7 @@ trait BuildsOpnameReports
      *   kolom 29/30. Ketemu tanpa waktu / di luar periode tidak masuk
      *   kolom mana pun, jadi tanggal tanpa ketemu bernilai 0 (view
      *   menampilkannya kosong).
-     * - Selisih per tanggal = Stock Awal - SO tanggal itu (di view);
+     * - Selisih per tanggal = SO - Stock Awal tanggal itu (di view);
      *   kosong bila tidak ada ketemu pada tanggal itu.
      *
      * @return array{dates: string[], linens: array<int,string>, saParstock: array<int,?int>, so: array<int,array<string,int>>}

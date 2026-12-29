@@ -42,7 +42,7 @@
     foreach ($linens as $jenisId => $jenisNama) {
         // Stock Awal = snapshot parstock saat capture, tampil sekali per jenis.
         // NULL bila belum diset -> selisih '-'. SO per tanggal saja (ketemu
-        // pada tanggal itu, tidak kumulatif); selisih = Stock Awal - SO
+        // pada tanggal itu, tidak kumulatif); selisih = SO - Stock Awal
         // tanggal itu. Tanggal tanpa ketemu (SO 0) dikosongkan di view.
         $rowSa = $saParstock[$jenisId] ?? null;
         if ($rowSa !== null) {
@@ -55,7 +55,7 @@
             $cells[$date] = $soDay;
             $colSo[$date] += $soDay;
             if ($rowSa !== null && $soDay > 0) {
-                $colSelisih[$date] += $rowSa - $soDay;
+                $colSelisih[$date] += $soDay - $rowSa;
                 $colHasSelisih[$date] = true;
             }
         }
@@ -70,7 +70,7 @@
             <h3>RUMAH SAKIT : {{ $opname->hasRs?->rs_nama ?? 'Semua Rumah Sakit' }}</h3>
             <h3>OPNAME : #{{ $opname->opname_id }} {{ $opname->opname_nama }}</h3>
             <h3>Periode : {{ formatDate($opname->opname_mulai) ?? '-' }} - {{ formatDate($opname->opname_selesai) ?? '-' }}</h3>
-            <h3>Stock Awal : Parstock RS saat capture. SO per tanggal, Selisih = Stock Awal - SO.</h3>
+            <h3>Stock Awal : Parstock RS saat capture. SO per tanggal, Selisih = SO - Stock Awal.</h3>
         </td>
         <td style="width:60px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
@@ -111,7 +111,7 @@
                 <td class="num">{{ $row['rowSa'] ?? '-' }}</td>
                 @foreach($dates as $date)
                 <td class="num">{{ ($row['cells'][$date] ?? 0) > 0 ? $row['cells'][$date] : '' }}</td>
-                <td class="num">{{ ($row['cells'][$date] ?? 0) === 0 ? '' : ($row['rowSa'] === null ? '-' : $row['rowSa'] - $row['cells'][$date]) }}</td>
+                <td class="num">{{ ($row['cells'][$date] ?? 0) === 0 ? '' : ($row['rowSa'] === null ? '-' : $row['cells'][$date] - $row['rowSa']) }}</td>
                 @endforeach
             </tr>
             @empty
