@@ -108,6 +108,78 @@ trait BuildsOpnameReports
     }
 
     /**
+     * Summary per jenis tanpa kolom tanggal: baris & Stock Awal sama
+     * seperti Rekap Opname (`reportRekapMatrix` — snapshot parstock saat
+     * capture, fallback parstock live), tetapi SO-nya dijumlahkan semua
+     * tanggal menjadi Total Ketemu (`opname_detail_ketemu = 1`, termasuk
+     * yang tanpa waktu). Total Ketemu menghitung RFID unik
+     * (`COUNT(DISTINCT rfid)`): RFID yang terscan di tanggal 1 lalu
+     * terscan lagi di tanggal 2 tetap terhitung 1, tidak terhitung dua
+     * kali seperti menjumlahkan kolom SO harian Rekap. Selisih per jenis
+     * = Total Ketemu - Stock Awal; '-' bila Stock Awal belum diset.
+     *
+     * @return array{linens: array<int,string>, saParstock: array<int,?int>, ketemu: array<int,int>, hasSa: bool, totalSa: int, totalKetemu: int, totalSelisih: ?int}
+     */
+    protected function reportSummaryByJenis(Opname $opname): array
+    {
+        $matrix = $this->reportRekapMatrix($opname);
+        $linens = $matrix['linens'];
+        $saParstock = $matrix['saParstock'];
+
+        $ketemu = DB::table('opname_detail')
+            ->leftJoin('detail_linen', 'detail_linen.detail_rfid', '=', 'opname_detail.opname_detail_rfid')
+            ->where('opname_detail.opname_detail_id_opname', (int) $opname->opname_id)
+            ->where('opname_detail_ketemu', 1)
+            ->select(
+                DB::raw('COALESCE(detail_linen.detail_id_jenis, 0) as jenis_id'),
+                DB::raw('COUNT(DISTINCT opname_detail.opname_detail_rfid) as total'),
+            )
+            ->groupBy(DB::raw('COALESCE(detail_linen.detail_id_jenis, 0)'))
+            ->get()
+            ->mapWithKeys(fn ($p) => [(int) $p->jenis_id => (int) $p->total])
+            ->all();
+
+        // Jenis dari hasil ketemu yang belum ada di matriks (RFID yatim
+        // dsb.) tetap tampil sebagai barisnya sendiri.
+        foreach (array_keys($ketemu) as $jenisId) {
+            if (! isset($linens[$jenisId])) {
+                $linens[$jenisId] = $jenisId === 0
+                    ? 'Belum teregister'
+                    : (DB::table('jenis_linen')->where('jenis_id', $jenisId)->value('jenis_nama') ?? 'Belum teregister');
+                $saParstock[$jenisId] ??= null;
+            }
+        }
+        asort($linens);
+
+        $totalSa = 0;
+        $hasSa = false;
+        $totalKetemu = 0;
+        $totalSelisih = 0;
+        $hasSelisih = false;
+        foreach (array_keys($linens) as $jenisId) {
+            $ketemu[$jenisId] ??= 0;
+            $saParstock[$jenisId] ??= null;
+            $totalKetemu += $ketemu[$jenisId];
+            if ($saParstock[$jenisId] !== null) {
+                $hasSa = true;
+                $totalSa += $saParstock[$jenisId];
+                $totalSelisih += $ketemu[$jenisId] - $saParstock[$jenisId];
+                $hasSelisih = true;
+            }
+        }
+
+        return [
+            'linens' => $linens,
+            'saParstock' => $saParstock,
+            'ketemu' => $ketemu,
+            'hasSa' => $hasSa,
+            'totalSa' => $totalSa,
+            'totalKetemu' => $totalKetemu,
+            'totalSelisih' => $hasSelisih ? $totalSelisih : null,
+        ];
+    }
+
+    /**
      * Matriks rekap harian: baris = jenis, kolom = tanggal dalam periode
      * opname (`opname_mulai`..`opname_selesai`, pola Report Opname Mutasi).
      *

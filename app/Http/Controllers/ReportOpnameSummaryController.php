@@ -7,11 +7,13 @@ use Illuminate\Http\Request;
 
 /**
  * Report Opname Summary — adopsi andalan:
- * 1) tabel harian SCAN LINEN SAAT SO (group by tanggal)
+ * 1) tabel per jenis seperti Rekap Opname tapi tanpa kolom tanggal:
+ *    Stock Awal | Total Ketemu (RFID unik) | Selisih (Ketemu - Stock Awal)
  * 2) tabel KPI: Register / Scan / belum terbaca RS / Laundry / Total Summary
  *
- * View hanya menampilkan hitungan per tanggal, jadi datanya agregasi
- * DB (reportSummaryAggregate) — bukan seluruh baris opname_detail.
+ * View hanya menampilkan hitungan agregasi DB
+ * (reportSummaryByJenis + reportSummaryAggregate) — bukan seluruh
+ * baris opname_detail.
  */
 class ReportOpnameSummaryController extends Controller
 {
@@ -48,6 +50,6 @@ class ReportOpnameSummaryController extends Controller
 
         return $this->reportShare(array_merge([
             'opname' => $opname,
-        ], $this->reportSummaryAggregate($opname)));
+        ], $this->reportSummaryByJenis($opname), $this->reportSummaryAggregate($opname)));
     }
 }

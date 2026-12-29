@@ -9,42 +9,56 @@
         @isset($opname)
 
         <div>
-            <h2 class="text-sm font-bold uppercase tracking-wide text-on-surface-variant mb-2">Scan Linen Saat SO</h2>
+            <h2 class="text-sm font-bold uppercase tracking-wide text-on-surface-variant mb-2">Total Ketemu per Jenis</h2>
             <x-table>
                 <x-slot:head>
                     <th width="1">No.</th>
-                    <th>TANGGAL</th>
-                    <th>SCAN LINEN SAAT SO</th>
+                    <th>Nama Linen</th>
+                    <th>STOCK AWAL</th>
+                    <th>TOTAL KETEMU</th>
+                    <th>SELISIH</th>
                 </x-slot:head>
 
                 <x-slot:body>
-                    @forelse($days as $day)
+                    @forelse($linens as $jenisId => $jenisNama)
+                    @php($rowSa = $saParstock[$jenisId] ?? null)
+                    @php($rowKetemu = $ketemu[$jenisId] ?? 0)
                     <tr>
                         <td>{{ $loop->iteration }}</td>
-                        <td>{{ $day->label ?? '' }}</td>
-                        <td class="text-right font-semibold">{{ $day->tembak }}</td>
+                        <td>{{ $jenisNama }}</td>
+                        <td class="text-right">{{ $rowSa ?? '-' }}</td>
+                        <td class="text-right font-semibold">{{ $rowKetemu }}</td>
+                        <td class="text-right font-semibold">{{ $rowSa === null ? '-' : $rowKetemu - $rowSa }}</td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="3" class="text-center text-on-surface-variant">Tidak ada data.</td>
+                        <td colspan="5" class="text-center text-on-surface-variant">Tidak ada data.</td>
                     </tr>
                     @endforelse
                     <tr class="bg-surface-container font-bold">
                         <td colspan="2">Total Snapshot</td>
-                        <td class="text-right">{{ $subTembak }}</td>
+                        <td class="text-right">{{ $hasSa ? $totalSa : '-' }}</td>
+                        <td class="text-right">{{ $totalKetemu }}</td>
+                        <td class="text-right">{{ $totalSelisih ?? '-' }}</td>
                     </tr>
                 </x-slot:body>
 
                 <x-slot:mobile>
                     <div class="p-3 space-y-3">
-                        @forelse($days as $day)
+                        @forelse($linens as $jenisId => $jenisNama)
+                        @php($rowSa = $saParstock[$jenisId] ?? null)
+                        @php($rowKetemu = $ketemu[$jenisId] ?? 0)
                         <div class="border border-outline-variant rounded-xl p-4 bg-surface-container-lowest shadow-sm">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
-                                    <p class="text-[10px] text-on-surface-variant uppercase tracking-wide">Hari ke-{{ $loop->iteration }}</p>
-                                    <p class="text-sm font-bold text-on-surface truncate">{{ $day->label ?? '-' }}</p>
+                                    <p class="text-[10px] text-on-surface-variant uppercase tracking-wide">{{ $loop->iteration }}. Stock Awal: {{ $rowSa ?? '-' }}</p>
+                                    <p class="text-sm font-bold text-on-surface truncate">{{ $jenisNama }}</p>
                                 </div>
-                                <p class="text-lg font-bold text-primary shrink-0">{{ $day->tembak }}</p>
+                                <div class="text-right shrink-0">
+                                    <p class="text-[10px] text-on-surface-variant uppercase tracking-wide">Ketemu</p>
+                                    <p class="text-lg font-bold text-primary">{{ $rowKetemu }}</p>
+                                    <p class="text-[10px] text-on-surface-variant uppercase tracking-wide">Selisih: <span class="font-bold text-on-surface">{{ $rowSa === null ? '-' : $rowKetemu - $rowSa }}</span></p>
+                                </div>
                             </div>
                         </div>
                         @empty
@@ -52,9 +66,13 @@
                             Tidak ada data.
                         </div>
                         @endforelse
-                        <div class="border border-outline-variant rounded-xl p-4 bg-surface-container shadow-sm flex items-center justify-between gap-3">
-                            <p class="text-xs font-bold uppercase tracking-wide text-on-surface">Total Snapshot</p>
-                            <p class="text-lg font-bold text-on-surface">{{ $subTembak }}</p>
+                        <div class="border border-outline-variant rounded-xl p-4 bg-surface-container shadow-sm">
+                            <p class="text-xs font-bold uppercase tracking-wide text-on-surface mb-2">Total Snapshot</p>
+                            <div class="flex items-center justify-between gap-3 text-sm">
+                                <span class="text-on-surface-variant">Stock Awal: <strong class="text-on-surface">{{ $hasSa ? $totalSa : '-' }}</strong></span>
+                                <span class="text-on-surface-variant">Ketemu: <strong class="text-on-surface">{{ $totalKetemu }}</strong></span>
+                                <span class="text-on-surface-variant">Selisih: <strong class="text-on-surface">{{ $totalSelisih ?? '-' }}</strong></span>
+                            </div>
                         </div>
                     </div>
                 </x-slot:mobile>

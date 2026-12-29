@@ -12,7 +12,7 @@
         .header td { white-space: nowrap; }
         table.data { width: 100%; border-collapse: collapse; border-spacing: 0; margin-bottom: 14px; }
         table.data th, table.data td { border: 1px solid #000; padding: 4px 6px; white-space: nowrap; }
-        table.data thead th { background: #eee; text-align: left; }
+        table.data thead th, table.data tfoot th { background: #eee; text-align: left; }
         table.data td.num, table.data th.num { text-align: right; }
         .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
         .footer { width: 100%; margin-top: 20px; border: 0; }
@@ -36,7 +36,7 @@
         /* â€”â€” mobile cards (pola users/table.blade.php) â€”â€” */
         .mobile-only { display: none; }
         .kpi-cards { display: none; }
-        .day-cards { display: none; }
+        .jenis-cards { display: none; }
 
         @media (max-width: 767px) {
             body { margin: 12px; font-size: 13px; }
@@ -50,21 +50,21 @@
             .header td { white-space: normal; }
             .header img { width: 64px !important; max-height: 48px !important; }
             .desktop-only { display: none !important; }
-            .mobile-only, .kpi-cards, .day-cards { display: block; }
+            .mobile-only, .kpi-cards, .jenis-cards { display: block; }
             .print-date, .print-person { text-align: left; }
 
-            .day-card, .kpi-card {
+            .jenis-card, .kpi-card {
                 border: 1px solid #000; border-radius: 10px;
                 padding: 12px; margin-bottom: 10px; background: #fff;
             }
-            .day-card .row, .kpi-card .row {
+            .jenis-card .row, .kpi-card .row {
                 display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
             }
-            .day-card .label, .kpi-card .label {
+            .jenis-card .label, .kpi-card .label {
                 font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #555;
             }
-            .day-card .value, .kpi-card .value { font-size: 18px; font-weight: 700; color: #000; }
-            .day-card.total, .kpi-card.total { background: #eee; }
+            .jenis-card .value, .kpi-card .value { font-size: 18px; font-weight: 700; color: #000; }
+            .jenis-card.total, .kpi-card.total { background: #eee; }
             .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
             .kpi-card.total { grid-column: 1 / -1; }
             .section-title {
@@ -74,7 +74,7 @@
         }
 
         @media print {
-            .toolbar, .no-print, .mobile-only, .kpi-cards, .day-cards { display: none !important; }
+            .toolbar, .no-print, .mobile-only, .kpi-cards, .jenis-cards { display: none !important; }
             .desktop-only { display: block !important; }
             body { margin: 0; }
             table.data { page-break-inside: auto; }
@@ -98,6 +98,7 @@
             <h3>OPNAME ID : {{ $opname->opname_id }}</h3>
             <h3>RUMAH SAKIT : {{ $opname->hasRs?->rs_nama ?? 'Semua Rumah Sakit' }}</h3>
             <h3>Periode : {{ formatDate($opname->opname_mulai) ?? '-' }} - {{ formatDate($opname->opname_selesai) ?? '-' }}</h3>
+            <h3>Stock Awal : Parstock RS saat capture. Total Ketemu = RFID unik yang ketemu (scan berulang tetap dihitung 1). Selisih = Total Ketemu - Stock Awal.</h3>
         </td>
         <td style="width:100px;min-width:100px;text-align:right;vertical-align:middle;">
             @if($logoUrl)
@@ -117,25 +118,35 @@
                 <thead>
                     <tr>
                         <th width="1">No.</th>
-                        <th>TANGGAL</th>
-                        <th>SCAN LINEN SAAT SO</th>
+                        <th>Nama Linen</th>
+                        <th class="num">STOCK AWAL</th>
+                        <th class="num">TOTAL KETEMU</th>
+                        <th class="num">SELISIH</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($days as $day)
+                    @forelse($linens as $jenisId => $jenisNama)
+                    @php($rowSa = $saParstock[$jenisId] ?? null)
+                    @php($rowKetemu = $ketemu[$jenisId] ?? 0)
                     <tr>
                         <td>{{ $loop->iteration }}</td>
-                        <td>{{ $day->label ?? '' }}</td>
-                        <td class="num">{{ $day->tembak }}</td>
+                        <td>{{ $jenisNama }}</td>
+                        <td class="num">{{ $rowSa ?? '-' }}</td>
+                        <td class="num">{{ $rowKetemu }}</td>
+                        <td class="num">{{ $rowSa === null ? '-' : $rowKetemu - $rowSa }}</td>
                     </tr>
                     @empty
-                    <tr><td colspan="3" style="text-align:center;">Tidak ada data.</td></tr>
+                    <tr><td colspan="5" style="text-align:center;">Tidak ada data.</td></tr>
                     @endforelse
-                    <tr>
-                        <td colspan="2">Total Snapshot</td>
-                        <td class="num">{{ $subTembak }}</td>
-                    </tr>
                 </tbody>
+                <tfoot>
+                    <tr>
+                        <th colspan="2" style="text-align:right;">Total Snapshot:</th>
+                        <th class="num">{{ $hasSa ? $totalSa : '-' }}</th>
+                        <th class="num">{{ $totalKetemu }}</th>
+                        <th class="num">{{ $totalSelisih ?? '-' }}</th>
+                    </tr>
+                </tfoot>
             </table>
         </div>
 
@@ -167,22 +178,24 @@
 
     {{-- ========== MOBILE â€” kartu (pola users/table) ========== --}}
     <div class="mobile-only">
-        <p class="section-title">Scan Linen Saat SO</p>
-        <div class="day-cards">
-            @forelse($days as $day)
-            <div class="day-card">
+        <p class="section-title">Total Ketemu per Jenis</p>
+        <div class="jenis-cards">
+            @forelse($linens as $jenisId => $jenisNama)
+            @php($rowSa = $saParstock[$jenisId] ?? null)
+            @php($rowKetemu = $ketemu[$jenisId] ?? 0)
+            <div class="jenis-card">
                 <div class="row">
-                    <span class="label">{{ $loop->iteration }} Â· {{ $day->label ?? '' }}</span>
-                    <span class="value">{{ $day->tembak }}</span>
+                    <span class="label">{{ $loop->iteration }} Â· {{ $jenisNama }} Â· SA: {{ $rowSa ?? '-' }} Â· Selisih: {{ $rowSa === null ? '-' : $rowKetemu - $rowSa }}</span>
+                    <span class="value">{{ $rowKetemu }}</span>
                 </div>
             </div>
             @empty
-            <div class="day-card"><div class="row"><span class="label">Tidak ada data.</span></div></div>
+            <div class="jenis-card"><div class="row"><span class="label">Tidak ada data.</span></div></div>
             @endforelse
-            <div class="day-card total">
+            <div class="jenis-card total">
                 <div class="row">
-                    <span class="label">Total Snapshot</span>
-                    <span class="value">{{ $subTembak }}</span>
+                    <span class="label">Total Snapshot Â· SA: {{ $hasSa ? $totalSa : '-' }} Â· Selisih: {{ $totalSelisih ?? '-' }}</span>
+                    <span class="value">{{ $totalKetemu }}</span>
                 </div>
             </div>
         </div>
